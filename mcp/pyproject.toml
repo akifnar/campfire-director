@@ -1,0 +1,18 @@
+[project]
+name = "campfire-director-mcp"
+version = "1.0.0"
+description = "MCP server that lets AI assistants drive Minecraft through the Campfire Director mod"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["mcp>=1.2"]
+
+[project.scripts]
+campfire-director-mcp = "campfire_director_mcp.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["campfire_director_mcp"]
