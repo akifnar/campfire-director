@@ -1,0 +1,345 @@
+package dev.campfire.director;
+
+import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.campfire.director.mixin.CreateWorldScreenAccess;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.Difficulty;
+import org.lwjgl.glfw.GLFW;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Localhost-only line protocol (default 127.0.0.1:25599). The first line must be "auth &lt;token&gt;"
+ * (token in config/campfire_director.json). Then one command per line, one reply line each, starting
+ * with "OK" or "ERR". Commands run on the client thread; socket threads only wait for the result.
+ */
+public class DirectorClient implements ClientModInitializer {
+    static final int MAX_CLIENTS = 4;
+    static final Semaphore slots = new Semaphore(MAX_CLIENTS);
+    static String[] pendingWorld = null; // name, seed
+    static final Deque<String> chat = new ConcurrentLinkedDeque<>();
+
+    @Override
+    public void onInitializeClient() {
+        Config cfg = Config.get();
+        if (!cfg.enabled) {
+            System.out.println("[campfire-director] disabled in config/campfire_director.json");
+            return;
+        }
+        Thread t = new Thread(DirectorClient::serve, "campfire-director");
+        t.setDaemon(true);
+        t.start();
+
+        ClientReceiveMessageEvents.GAME.register((msg, overlay) -> {
+            if (overlay) return;
+            chat.addLast(msg.getString());
+            while (chat.size() > 60) chat.pollFirst();
+        });
+        ClientReceiveMessageEvents.CHAT.register((msg, signed, sender, params, ts) -> {
+            chat.addLast(msg.getString());
+            while (chat.size() > 60) chat.pollFirst();
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            LocalPlayer p = mc.player;
+            // keep a spectator player next to the free camera so chunks around the shot stay loaded
+            if (p != null && p.isSpectator() && (Director.mode == Director.Mode.PATH || Director.mode == Director.Mode.ORBIT || Director.mode == Director.Mode.FIXED)) {
+                double[] c = Director.cameraPose(1f);
+                if (c != null) p.setPos(c[0], c[1], c[2]);
+            }
+            if (pendingWorld != null && mc.screen instanceof CreateWorldScreen cws) {
+                WorldCreationUiState ui = cws.getUiState();
+                ui.setName(pendingWorld[0]);
+                ui.setSeed(pendingWorld[1]);
+                ui.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
+                ui.setDifficulty(Difficulty.PEACEFUL);
+                ui.setAllowCommands(true);
+                pendingWorld = null;
+                ((CreateWorldScreenAccess) cws).director$onCreate();
+            }
+        });
+
+        // performances and smooth player turns, applied every rendered frame
+        WorldRenderEvents.START.register(ctx -> {
+            Performance.frame();
+            double[] tr = Director.turn;
+            LocalPlayer p = Minecraft.getInstance().player;
+            if (tr == null || p == null) return;
+            double u = Math.min(1, (System.nanoTime() - tr[4]) / 1e9 / tr[5]);
+            double e = u * u * (3 - 2 * u);
+            float yaw = (float) (tr[0] + (tr[2] - tr[0]) * e), pitch = (float) (tr[1] + (tr[3] - tr[1]) * e);
+            p.setYRot(yaw); p.setXRot(pitch); p.yRotO = yaw; p.xRotO = pitch;
+            p.setYHeadRot(yaw); p.yBodyRot = yaw;
+            if (u >= 1) Director.turn = null;
+        });
+    }
+
+    /** Interpolated player position + yaw for FOLLOW mode. */
+    static double[] playerPose(float pt) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null) return null;
+        var v = p.getVehicle() != null ? p.getVehicle() : p;
+        return new double[]{ v.xo + (v.getX() - v.xo) * pt, v.yo + (v.getY() - v.yo) * pt, v.zo + (v.getZ() - v.zo) * pt,
+                p.getViewYRot(pt), p.getViewXRot(pt) };
+    }
+
+    static void serve() {
+        Config cfg = Config.get();
+        try (ServerSocket ss = new ServerSocket(cfg.port, 8, InetAddress.getLoopbackAddress())) {
+            System.out.println("[campfire-director] listening on 127.0.0.1:" + cfg.port);
+            while (true) {
+                Socket s = ss.accept();
+                if (!slots.tryAcquire()) { s.close(); continue; }
+                Thread c = new Thread(() -> { try { session(s, cfg.token); } finally { slots.release(); } }, "campfire-director-client");
+                c.setDaemon(true);
+                c.start();
+            }
+        } catch (Exception e) {
+            System.err.println("[campfire-director] socket failed: " + e);
+        }
+    }
+
+    static void session(Socket s, String token) {
+        try (s;
+             BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
+             PrintWriter out = new PrintWriter(s.getOutputStream(), true, StandardCharsets.UTF_8)) {
+            s.setSoTimeout(15 * 60 * 1000);
+            String first = in.readLine();
+            if (first == null || !first.startsWith("auth ") || !MessageDigest.isEqual(
+                    first.substring(5).trim().getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
+                out.println("ERR auth required: first line must be 'auth <token>' from config/campfire_director.json");
+                return;
+            }
+            out.println("OK authenticated");
+            String line;
+            while ((line = in.readLine()) != null) {
+                final String cmd = line.trim();
+                if (cmd.isEmpty()) continue;
+                CompletableFuture<String> f = new CompletableFuture<>();
+                Minecraft.getInstance().execute(() -> {
+                    try { f.complete(handle(cmd)); }
+                    catch (Usage u) { f.complete("ERR usage: " + u.getMessage()); }
+                    catch (Throwable e) { f.complete("ERR " + e.getClass().getSimpleName() + ": " + e.getMessage()); }
+                });
+                String r;
+                try { r = f.get(15, TimeUnit.SECONDS); } catch (Exception e) { r = "ERR timeout (game busy or paused on a loading screen)"; }
+                out.println(r.replace('\n', ' '));
+            }
+        } catch (Exception ignored) { }
+    }
+
+    static final class Usage extends RuntimeException { Usage(String m) { super(m); } }
+
+    static void need(String[] a, int n, String usage) { if (a.length < n) throw new Usage(usage); }
+
+    static double d(String s) { return Double.parseDouble(s); }
+
+    static double secs(String s) {
+        double v = d(s);
+        if (!(v > 0) || v > 3600) throw new Usage("seconds must be between 0 and 3600");
+        return v;
+    }
+
+    static List<double[]> parseKeys(String[] a, int from) {
+        List<double[]> k = new ArrayList<>();
+        for (int i = from; i < a.length; i++) {
+            String[] c = a[i].split(",");
+            if (c.length < 3) throw new Usage("keyframe must be x,y,z[,yaw,pitch]: " + a[i]);
+            double[] v = new double[5];
+            for (int j = 0; j < 5; j++) v[j] = j < c.length ? d(c[j]) : 0;
+            k.add(v);
+        }
+        if (k.isEmpty()) throw new Usage("at least one keyframe x,y,z,yaw,pitch");
+        Director.unwrapYaw(k);
+        return k;
+    }
+
+    static KeyMapping key(Minecraft mc, String n) {
+        return switch (n) {
+            case "forward" -> mc.options.keyUp; case "back" -> mc.options.keyDown;
+            case "left" -> mc.options.keyLeft; case "right" -> mc.options.keyRight;
+            case "jump" -> mc.options.keyJump; case "sprint" -> mc.options.keySprint;
+            case "sneak" -> mc.options.keyShift; case "attack" -> mc.options.keyAttack;
+            case "use" -> mc.options.keyUse; case "inventory" -> mc.options.keyInventory;
+            default -> throw new Usage("key: forward|back|left|right|jump|sprint|sneak|attack|use|inventory");
+        };
+    }
+
+    static String status(Minecraft mc) {
+        JsonObject o = new JsonObject();
+        LocalPlayer p = mc.player;
+        o.addProperty("screen", mc.screen == null ? "none" : mc.screen.getClass().getSimpleName());
+        o.addProperty("fps", mc.getFps());
+        o.addProperty("inWorld", p != null);
+        o.addProperty("camera", Director.mode.name());
+        o.addProperty("recording", Recorder.on);
+        o.addProperty("performing", Performance.running);
+        if (p != null) {
+            o.addProperty("x", p.getX()); o.addProperty("y", p.getY()); o.addProperty("z", p.getZ());
+            o.addProperty("yaw", p.getYRot()); o.addProperty("pitch", p.getXRot());
+            o.addProperty("dimension", p.level().dimension().location().toString());
+            o.addProperty("dayTime", p.level().getDayTime());
+            o.addProperty("spectator", p.isSpectator());
+            o.addProperty("health", p.getHealth());
+        }
+        if (mc.getSingleplayerServer() != null) o.addProperty("mspt", mc.getSingleplayerServer().getCurrentSmoothedTickTime());
+        return "OK " + o;
+    }
+
+    static final String HELP = "ping status chatlog cmd chat hud persp fov sens win winpos focus esc pause title openworld newworld levels "
+            + "fixed path pathloop pathlook orbit follow camoff camdone showplayer key releaseall turn lookat shaders dh shaderpack "
+            + "packs packlist rec screenshot perform performstop performing puppet nochat";
+
+    static String handle(String line) throws Exception {
+        Minecraft mc = Minecraft.getInstance();
+        String[] a = line.split("\\s+");
+        String rest = line.contains(" ") ? line.substring(line.indexOf(' ') + 1).trim() : "";
+        LocalPlayer p = mc.player;
+        switch (a[0].toLowerCase(Locale.ROOT)) {
+            case "ping": return "OK pong";
+            case "help": return "OK " + HELP;
+            case "perform": need(a, 2, "perform <timeline-file-in-director/timelines | inline JSON>"); return Performance.start(rest);
+            case "performstop": return Performance.stop();
+            case "performing": return Performance.running ? "OK running" : "OK done";
+            case "puppet": need(a, 2, "puppet 0|1"); Director.puppet = a[1].equals("1"); return "OK";
+            case "nochat": need(a, 2, "nochat 0|1"); Director.hideChat = a[1].equals("1"); return "OK";
+            case "chatlog": { String r = "OK " + String.join(" | ", chat); chat.clear(); return r; }
+            case "status": return status(mc);
+            case "cmd": {
+                need(a, 2, "cmd <minecraft command>");
+                if (p == null) return "ERR not in a world";
+                p.connection.sendCommand(rest.startsWith("/") ? rest.substring(1) : rest); return "OK";
+            }
+            case "chat": need(a, 2, "chat <message>"); if (p == null) return "ERR not in a world"; p.connection.sendChat(rest); return "OK";
+            case "hud": need(a, 2, "hud 0|1"); mc.options.hideGui = a[1].equals("0"); return "OK";
+            case "persp": need(a, 2, "persp 0|1|2"); mc.options.setCameraType(CameraType.values()[Math.floorMod(Integer.parseInt(a[1]), 3)]); return "OK";
+            case "fov": need(a, 2, "fov 30-110"); mc.options.fov().set(Math.max(30, Math.min(110, Integer.parseInt(a[1])))); return "OK";
+            case "sens": need(a, 2, "sens 0.0-1.0"); mc.options.sensitivity().set(Math.max(0, Math.min(1, d(a[1])))); return "OK";
+            case "win": need(a, 3, "win <width> <height>"); GLFW.glfwSetWindowSize(mc.getWindow().getWindow(), Integer.parseInt(a[1]), Integer.parseInt(a[2])); return "OK";
+            case "winpos": need(a, 3, "winpos <x> <y>"); GLFW.glfwSetWindowPos(mc.getWindow().getWindow(), Integer.parseInt(a[1]), Integer.parseInt(a[2])); return "OK";
+            case "focus": GLFW.glfwFocusWindow(mc.getWindow().getWindow()); return "OK";
+            case "esc": mc.setScreen(null); return "OK";
+            case "pause": mc.pauseGame(false); return "OK";
+            case "title": if (mc.level != null) { mc.level.disconnect(); mc.disconnect(new TitleScreen()); } else mc.setScreen(new TitleScreen()); return "OK";
+            case "openworld": need(a, 2, "openworld <folder name from 'levels'>"); mc.createWorldOpenFlows().openWorld(rest, () -> mc.setScreen(new TitleScreen())); return "OK";
+            case "newworld": { // creative, peaceful, cheats on
+                need(a, 2, "newworld <name> [seed]");
+                pendingWorld = new String[]{a[1], a.length > 2 ? a[2] : ""};
+                CreateWorldScreen.openFresh(mc, mc.screen);
+                return "OK";
+            }
+            case "levels": {
+                StringBuilder sb = new StringBuilder("OK");
+                for (var c : mc.getLevelSource().findLevelCandidates()) sb.append(' ').append(c.directoryName());
+                return sb.toString();
+            }
+            case "fixed": need(a, 2, "fixed x,y,z,yaw,pitch"); Director.keys = parseKeys(a, 1); Director.lookAt = null; Director.mode = Director.Mode.FIXED; return "OK";
+            case "path": case "pathloop": {
+                need(a, 4, a[0] + " <secs> <ease 0|1> x,y,z,yaw,pitch x,y,z,yaw,pitch ...");
+                Director.seconds = secs(a[1]); Director.ease = a[2].equals("1");
+                Director.keys = parseKeys(a, 3); Director.lookAt = null; Director.loop = a[0].equalsIgnoreCase("pathloop");
+                Director.startNanos = System.nanoTime(); Director.mode = Director.Mode.PATH; return "OK";
+            }
+            case "pathlook": {
+                need(a, 5, "pathlook <secs> <ease 0|1> tx,ty,tz x,y,z x,y,z ...");
+                Director.seconds = secs(a[1]); Director.ease = a[2].equals("1");
+                String[] tc = a[3].split(",");
+                if (tc.length < 3) throw new Usage("look target must be x,y,z");
+                Director.lookAt = new double[]{d(tc[0]), d(tc[1]), d(tc[2])};
+                Director.keys = parseKeys(a, 4); Director.loop = false;
+                Director.startNanos = System.nanoTime(); Director.mode = Director.Mode.PATH; return "OK";
+            }
+            case "orbit": {
+                need(a, 9, "orbit <cx> <cy> <cz> <radius> <height> <secs> <startDeg> <endDeg> [ease 0|1]");
+                Director.orbit = new double[]{d(a[1]), d(a[2]), d(a[3]), d(a[4]), d(a[5]), d(a[7]), d(a[8])};
+                Director.seconds = secs(a[6]); Director.ease = a.length > 9 && a[9].equals("1"); Director.loop = false;
+                Director.startNanos = System.nanoTime(); Director.mode = Director.Mode.ORBIT; return "OK";
+            }
+            case "follow": {
+                need(a, 6, "follow <right> <up> <forward> <lookUp> <lookAhead>");
+                Director.follow = new double[]{d(a[1]), d(a[2]), d(a[3]), d(a[4]), d(a[5])};
+                Director.mode = Director.Mode.FOLLOW; return "OK";
+            }
+            case "camoff": Director.mode = Director.Mode.NONE; Director.lookAt = null; return "OK";
+            case "camdone": return Director.finished() || Director.mode == Director.Mode.NONE ? "OK done" : String.format(Locale.ROOT, "OK running %.2f", Director.progress());
+            case "showplayer": need(a, 2, "showplayer 0|1"); Director.showPlayer = a[1].equals("1"); return "OK";
+            case "key": {
+                need(a, 3, "key <name> down|up|click");
+                KeyMapping k = key(mc, a[1]);
+                switch (a[2]) {
+                    case "click" -> KeyMapping.click(InputConstants.getKey(k.saveString()));
+                    case "down", "up" -> k.setDown(a[2].equals("down"));
+                    default -> throw new Usage("key <name> down|up|click");
+                }
+                return "OK";
+            }
+            case "releaseall": KeyMapping.releaseAll(); return "OK";
+            case "turn": {
+                need(a, 4, "turn <yaw> <pitch> <secs>");
+                if (p == null) return "ERR not in a world";
+                double fy = p.getYRot(), ty = d(a[1]);
+                while (ty - fy > 180) ty -= 360; while (ty - fy < -180) ty += 360;
+                Director.turn = new double[]{fy, p.getXRot(), ty, Math.max(-90, Math.min(90, d(a[2]))), System.nanoTime(), Math.max(0.01, Math.min(3600, d(a[3])))};
+                return "OK";
+            }
+            case "lookat": {
+                need(a, 4, "lookat <x> <y> <z> [secs]");
+                if (p == null) return "ERR not in a world";
+                double[] o = {p.getX(), p.getEyeY(), p.getZ(), 0, 0};
+                Director.aim(o, d(a[1]), d(a[2]), d(a[3]));
+                return handle("turn " + o[3] + " " + o[4] + " " + (a.length > 4 ? a[4] : "0.01"));
+            }
+            case "shaders": need(a, 2, "shaders 0|1"); return Compat.shaders(a[1].equals("1"));
+            case "dh": need(a, 2, "dh 0|1"); return Compat.dh(a[1].equals("1"));
+            case "shaderpack": need(a, 2, "shaderpack <file name in shaderpacks>"); return Compat.shaderPack(rest);
+            case "packs": {
+                need(a, 2, "packs id1,id2,... (full selected list, bottom to top; see packlist)");
+                mc.getResourcePackRepository().setSelected(List.of(rest.split(",")));
+                mc.options.updateResourcePacks(mc.getResourcePackRepository());
+                return "OK";
+            }
+            case "packlist": return "OK " + String.join(",", mc.getResourcePackRepository().getSelectedIds());
+            case "rec": {
+                need(a, 2, "rec start <name> [fps] | rec stop | rec status");
+                return switch (a[1]) {
+                    case "start" -> { need(a, 3, "rec start <name> [fps]"); yield Recorder.start(a[2], a.length > 3 ? Integer.parseInt(a[3]) : 60); }
+                    case "stop" -> Recorder.stop();
+                    default -> Recorder.status();
+                };
+            }
+            case "screenshot": {
+                String name = (a.length > 1 ? a[1] : "director-" + System.currentTimeMillis()).replaceAll("[^A-Za-z0-9._-]", "_");
+                if (!name.endsWith(".png")) name += ".png";
+                Screenshot.grab(mc.gameDirectory, name, mc.getMainRenderTarget(), msg -> {});
+                return "OK " + mc.gameDirectory.toPath().resolve("screenshots").resolve(name);
+            }
+            default: return "ERR unknown command; try 'help'";
+        }
+    }
+}

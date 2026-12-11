@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.campfire.director.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["CameraMixin", "CreateWorldScreenAccess", "GameRendererMixin", "MouseHandlerMixin", "ChatHideMixin", "ToastHideMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
