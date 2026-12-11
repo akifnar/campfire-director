@@ -19,7 +19,7 @@ It works with any **MCP** client, including Claude (Code and Desktop), Gemini CL
 
 ## Setup
 1. Put the mod in your `mods` folder (it needs Fabric API) and start the game once.
-2. Install the companion program: `pip install git+https://github.com/akifnar/campfire-director#subdirectory=mcp`
+2. Install the companion program: `pipx install "git+https://github.com/akifnar/campfire-director#subdirectory=mcp"`
 3. Point your AI client at it. The README has copy-paste setup for Claude Code, Claude Desktop and Gemini CLI.
 
 Full documentation and source code: **[github.com/akifnar/campfire-director](https://github.com/akifnar/campfire-director)**
