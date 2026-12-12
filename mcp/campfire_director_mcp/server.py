@@ -108,6 +108,11 @@ def ok(reply: str) -> str:
     return reply[3:] if reply.startswith("OK ") else reply
 
 
+def num(v: float) -> str:
+    """A number for the protocol, without float noise."""
+    return format(float(v), ".12g")
+
+
 def kf(points: list[list[float]]) -> str:
     return " ".join(",".join(format(float(v), ".12g") for v in p) for p in points)
 
@@ -220,6 +225,75 @@ def wait_camera(timeout: float = 120) -> str:
             return "done"
         time.sleep(0.5)
     return "timeout"
+
+
+@mcp.tool()
+def shot_template(name: str, seconds: float = 10, scale: float = 1.0, action: str = "load") -> str:
+    """Build a ready-made cinematic move around the block the player looks at (or the player when looking
+    at the sky). name: drone (rise and pull back), pushin (slow approach), flyby (sweep past), crane (lift up),
+    dolly (Vertigo zoom), orbit (circle once), topdown (drop from above). scale: 1 frames a house or a player,
+    3 a big build. action: load (just build it, edit with shot_keyframe), play, or record (MP4)."""
+    if action not in ("load", "play", "record"):
+        raise ToolError("action must be load, play or record")
+    extra = "" if action == "load" else f" {action}"
+    return ok(d(f"template {name} {num(seconds)} {num(scale)}{extra}"))
+
+
+@mcp.tool()
+def shot_keyframe(action: str, index: int = -1, at_seconds: float = -1, fov: float = -1, roll: float | None = None,
+                  ease: str = "", time: float = -1) -> str:
+    """Edit the current shot (the one the J panel and timeline show).
+    action: list (show keys) | add (key from the current camera at at_seconds, or after the last key) |
+    set (change key `index`: fov in degrees, 0 = normal; roll = tilt in degrees; ease = linear|smooth|in|out;
+    time = new time in seconds) | delete (key `index`) | clear."""
+    if action == "list":
+        return ok(d("kf list"))
+    if action == "add":
+        return ok(d(f"kf at {num(at_seconds)}" if at_seconds >= 0 else "point add"))
+    if action == "delete":
+        return ok(d(f"kf del {index}"))
+    if action == "clear":
+        return ok(d("point clear"))
+    if action == "set":
+        parts = []
+        if fov >= 0: parts.append(f"fov={num(fov)}")
+        if roll is not None: parts.append(f"roll={num(roll)}")
+        if ease: parts.append(f"ease={ease}")
+        if time >= 0: parts.append(f"t={num(time)}")
+        if not parts:
+            raise ToolError("set needs at least one of fov, roll, ease, time")
+        return ok(d(f"kf set {index} " + " ".join(parts)))
+    raise ToolError("action must be list, add, set, delete or clear")
+
+
+@mcp.tool()
+def shot_settings(look_at: str = "", shake: float = -1, ease_ends: int = -1, length_seconds: float = -1,
+                  path_preview: int = -1, path_in_video: int = -1) -> str:
+    """Shot-wide settings. look_at: none | me (the player) | here (the block you look at) | a player name |
+    "x,y,z". shake: handheld wobble 0..1. ease_ends: 1 to start and end gently, 0 for constant speed.
+    length_seconds: stretch or squeeze the whole shot to this length. path_preview: 1/0 shows or hides the
+    cyan path line in the world. path_in_video: 1 keeps that line visible in recordings (off by default)."""
+    out = ""
+    if path_preview in (0, 1): out = ok(d(f"point preview {path_preview}"))
+    if path_in_video in (0, 1): out = ok(d(f"point invideo {path_in_video}"))
+    if look_at: out = ok(d(f"shotcfg lookat {look_at}"))
+    if shake >= 0: out = ok(d(f"shotcfg shake {num(shake)}"))
+    if ease_ends in (0, 1): out = ok(d(f"shotcfg smooth {ease_ends}"))
+    if length_seconds > 0: out = ok(d(f"shotcfg length {num(length_seconds)}"))
+    return out or ok(d("kf list"))
+
+
+@mcp.tool()
+def shot_run(action: str = "play", name: str = "") -> str:
+    """Play, record, save or load the current shot. action: play | record (MP4 in director/recordings) |
+    save (to director/shots/<name>.json) | load <name> | list (saved shots) | stop."""
+    if action in ("play", "record", "list", "stop"):
+        return ok(d(f"shot {action}"))
+    if action in ("save", "load"):
+        if not name and action == "load":
+            raise ToolError("load needs a name; see shot_run(action='list')")
+        return ok(d(f"shot {action} {name}".strip()))
+    raise ToolError("action must be play, record, save, load, list or stop")
 
 
 @mcp.tool()

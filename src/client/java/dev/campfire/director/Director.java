@@ -5,7 +5,7 @@ import java.util.List;
 
 /** Camera state shared between the socket thread, the client tick and the render thread. */
 public final class Director {
-    public enum Mode { NONE, FIXED, PATH, ORBIT, FOLLOW }
+    public enum Mode { NONE, FIXED, PATH, ORBIT, FOLLOW, SHOT }
 
     public static volatile Mode mode = Mode.NONE;
     public static volatile boolean showPlayer = false;
@@ -29,6 +29,42 @@ public final class Director {
     // Player rotation smoothing (applied per frame)
     static volatile double[] turn = null; // fromYaw, fromPitch, toYaw, toPitch, startNanos, seconds
 
+    // SHOT: a timed keyframe move (see Shot); roll and fov for the current frame
+    static volatile Shot shot = null;
+    public static volatile double roll = 0;
+    /** Field of view for this frame, 0 = the player's own setting. */
+    public static volatile double fov = 0;
+
+    /** >= 0 while the timeline shows a frozen frame of the shot instead of playing it. */
+    public static volatile double scrubTime = -1;
+
+    public static boolean scrubbing() { return mode == Mode.SHOT && scrubTime >= 0; }
+
+    public static void scrubShot(Shot s, double t) {
+        Shot c = s.copy();
+        c.normalize();
+        shot = c;
+        scrubTime = t;
+        mode = Mode.SHOT;
+    }
+
+    public static void playShot(Shot s) {
+        scrubTime = -1;
+        Shot c = s.copy();
+        c.normalize();
+        shot = c;
+        seconds = Math.max(0.05, c.duration());
+        loop = false;
+        startNanos = System.nanoTime();
+        mode = Mode.SHOT;
+    }
+
+    /** A shot that watches the player must not drag the (spectator) player along with the camera. */
+    public static boolean followsSelf() {
+        Shot s = shot;
+        return mode == Mode.SHOT && s != null && "@self".equals(s.lookAtEntity);
+    }
+
     public static boolean overrideActive() { return mode != Mode.NONE; }
 
     public static double progress() {
@@ -39,12 +75,29 @@ public final class Director {
     }
 
     public static boolean finished() {
-        return !loop && (mode == Mode.PATH || mode == Mode.ORBIT) && (System.nanoTime() - startNanos) / 1e9 >= seconds;
+        if (scrubbing()) return false;
+        return !loop && (mode == Mode.PATH || mode == Mode.ORBIT || mode == Mode.SHOT) && (System.nanoTime() - startNanos) / 1e9 >= seconds;
     }
 
     /** Returns x,y,z,yaw,pitch for this frame, or null when the camera is not overridden. */
     public static double[] cameraPose(float partialTick) {
+        roll = 0;
+        fov = 0;
         switch (mode) {
+            case SHOT: {
+                Shot s = shot;
+                if (s == null) return null;
+                double time = scrubTime >= 0 ? scrubTime : Math.min((System.nanoTime() - startNanos) / 1e9, s.duration());
+                double[] p = s.pose(time);
+                if (p == null) return null;
+                double[] target = lookTarget(s, partialTick);
+                if (target != null) aim(p, target[0], target[1], target[2]);
+                double[] w = Shot.shake(time, s.shake);
+                p[3] += w[0]; p[4] += w[1]; p[5] += w[2];
+                roll = p[5];
+                fov = p[6];
+                return p;
+            }
             case FIXED: {
                 return keys.isEmpty() ? null : keys.get(0).clone();
             }
@@ -81,6 +134,19 @@ public final class Director {
             default:
                 return null;
         }
+    }
+
+    /** Where a shot should look: a fixed point, yourself, or another player by name. */
+    static double[] lookTarget(Shot s, float pt) {
+        if (s.lookAtPoint != null) return s.lookAtPoint;
+        if (s.lookAtEntity == null) return null;
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.level == null) return null;
+        net.minecraft.world.entity.Entity e = null;
+        if (s.lookAtEntity.equals("@self")) e = mc.player;
+        else for (var pl : mc.level.players()) if (pl.getName().getString().equalsIgnoreCase(s.lookAtEntity)) e = pl;
+        if (e == null) return null;
+        return new double[]{e.xo + (e.getX() - e.xo) * pt, e.yo + (e.getY() - e.yo) * pt + e.getEyeHeight() * 0.85, e.zo + (e.getZ() - e.zo) * pt};
     }
 
     static void aim(double[] out, double tx, double ty, double tz) {

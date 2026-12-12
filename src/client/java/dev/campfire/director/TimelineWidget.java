@@ -1,0 +1,89 @@
+package dev.campfire.director;
+
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.network.chat.Component;
+
+/**
+ * The time track: a bar with one tick per second, a marker per key and the playhead.
+ * Click to move the playhead (the camera jumps there), click a marker to select it, drag it to retime.
+ */
+public class TimelineWidget extends AbstractWidget {
+    static final int BG = 0xC0101018, TICK = 0x60FFFFFF, KEY = 0xFFFFFFFF, SELECTED = 0xFFFFB347, HEAD = 0xFFFF5A36, PLAYING = 0xFF3FE6FF;
+    private final Runnable onChange;
+    private boolean draggingKey = false;
+
+    public TimelineWidget(int x, int y, int w, int h, Runnable onChange) {
+        super(x, y, w, h, Component.literal("Timeline"));
+        this.onChange = onChange;
+    }
+
+    /** Visible span: the shot plus a little room after it for new keys. */
+    double span() { return Math.max(5, Editor.shot.duration() + Editor.SPACING); }
+
+    int toX(double t) { return getX() + 4 + (int) Math.round((getWidth() - 8) * t / span()); }
+
+    double toTime(double x) { return Math.max(0, (x - getX() - 4) / (getWidth() - 8) * span()); }
+
+    @Override
+    protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        int x0 = getX(), y0 = getY(), x1 = x0 + getWidth(), y1 = y0 + getHeight();
+        g.fill(x0, y0, x1, y1, BG);
+        double span = span();
+        for (int s = 0; s <= (int) span; s++) {
+            int x = toX(s);
+            g.fill(x, y1 - (s % 5 == 0 ? 7 : 4), x + 1, y1, TICK);
+        }
+        // the part of the track the shot covers
+        if (Editor.shot.keys.size() >= 2) g.fill(toX(0), y0 + getHeight() / 2 - 1, toX(Editor.shot.duration()) + 1, y0 + getHeight() / 2 + 1, 0x803FE6FF);
+        for (int i = 0; i < Editor.shot.keys.size(); i++) {
+            int x = toX(Editor.shot.keys.get(i).t);
+            int c = i == Editor.selected ? SELECTED : KEY;
+            g.fill(x - 2, y0 + 3, x + 3, y1 - 3, c);
+        }
+        double head = Director.mode == Director.Mode.SHOT && !Director.scrubbing() && Studio.shotActive
+                ? Editor.playhead + (System.nanoTime() - Director.startNanos) / 1e9 : Editor.playhead;
+        int hx = toX(Math.min(head, span));
+        g.fill(hx, y0 - 2, hx + 1, y1 + 2, Studio.shotActive ? PLAYING : HEAD);
+    }
+
+    /** Index of the key marker under x, or -1. */
+    int keyAt(double mx) {
+        for (int i = 0; i < Editor.shot.keys.size(); i++) if (Math.abs(toX(Editor.shot.keys.get(i).t) - mx) <= 4) return i;
+        return -1;
+    }
+
+    @Override
+    public void onClick(double mx, double my) {
+        int k = keyAt(mx);
+        if (k >= 0) {
+            Editor.selected = k;
+            draggingKey = true;
+            Editor.previewAt(Editor.shot.keys.get(k).t);
+        } else {
+            draggingKey = false;
+            Editor.previewAt(toTime(mx));
+        }
+        onChange.run();
+    }
+
+    @Override
+    protected void onDrag(double mx, double my, double dx, double dy) {
+        if (draggingKey && Editor.selected > 0) {
+            Editor.moveSelected(toTime(mx));
+            Editor.previewAt(Editor.shot.keys.get(Editor.selected).t);
+        } else if (!draggingKey) {
+            Editor.previewAt(toTime(mx));
+        }
+        onChange.run();
+    }
+
+    @Override
+    public void onRelease(double mx, double my) {
+        draggingKey = false;
+    }
+
+    @Override
+    protected void updateWidgetNarration(NarrationElementOutput out) { }
+}

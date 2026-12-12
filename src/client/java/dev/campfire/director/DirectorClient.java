@@ -71,7 +71,7 @@ public class DirectorClient implements ClientModInitializer {
             Studio.tick(mc);
             LocalPlayer p = mc.player;
             // keep a spectator player next to the free camera so chunks around the shot stay loaded
-            if (p != null && p.isSpectator() && (Director.mode == Director.Mode.PATH || Director.mode == Director.Mode.ORBIT || Director.mode == Director.Mode.FIXED)) {
+            if (p != null && p.isSpectator() && (Director.mode == Director.Mode.PATH || Director.mode == Director.Mode.ORBIT || Director.mode == Director.Mode.FIXED || Director.mode == Director.Mode.SHOT) && !Director.followsSelf()) {
                 double[] c = Director.cameraPose(1f);
                 if (c != null) p.setPos(c[0], c[1], c[2]);
             }
@@ -216,7 +216,7 @@ public class DirectorClient implements ClientModInitializer {
 
     static final String HELP = "ping status chatlog cmd chat hud persp fov sens win winpos focus esc pause title openworld newworld levels "
             + "fixed path pathloop pathlook orbit follow camoff camdone showplayer key releaseall turn lookat shaders dh shaderpack "
-            + "packs packlist rec screenshot perform performstop performing puppet nochat awake panel point shot";
+            + "packs packlist rec screenshot perform performstop performing puppet nochat awake panel timeline point kf shotcfg template shot";
 
     static String handle(String line) throws Exception {
         Minecraft mc = Minecraft.getInstance();
@@ -327,21 +327,107 @@ public class DirectorClient implements ClientModInitializer {
                 return "OK";
             }
             case "packlist": return "OK " + String.join(",", mc.getResourcePackRepository().getSelectedIds());
-            case "panel": mc.setScreen(new StudioScreen()); return "OK";
+            case "panel": Studio.openPanel(mc); return "OK";
+            case "timeline": Studio.openTimeline(mc); return "OK";
             case "point": {
                 need(a, 2, "point add|undo|clear|list|preview 0|1|invideo 0|1");
                 switch (a[1]) {
-                    case "add" -> Studio.addPoint(mc);
-                    case "undo" -> { if (!Studio.points.isEmpty()) Studio.points.remove(Studio.points.size() - 1); }
-                    case "clear" -> Studio.points.clear();
+                    case "add" -> Editor.addKeyAtEnd(Studio.camera(mc));
+                    case "undo" -> Editor.removeLast();
+                    case "clear" -> Editor.clear();
                     case "preview" -> { need(a, 3, "point preview 0|1"); Studio.preview = a[2].equals("1"); }
                     case "invideo" -> { need(a, 3, "point invideo 0|1"); Studio.previewInVideo = a[2].equals("1"); }
                     default -> { }
                 }
-                return "OK points=" + Studio.points.size();
+                return "OK points=" + Editor.shot.keys.size();
             }
-            case "shot": need(a, 2, "shot play|record [secs]"); if (a.length > 2) Studio.seconds = secs(a[2]);
-                return Studio.play(a[1].equals("record")) ? "OK" : "ERR need at least 2 points (point add), or recording failed";
+            case "kf": {
+                need(a, 2, "kf list | kf at <secs> (key from the current camera) | kf set <i> t=|fov=|roll=|ease=|x=|y=|z=|yaw=|pitch= ... | kf del <i>");
+                switch (a[1]) {
+                    case "list": {
+                        StringBuilder b = new StringBuilder("OK " + Editor.shot);
+                        for (int i = 0; i < Editor.shot.keys.size(); i++) {
+                            Shot.Key k = Editor.shot.keys.get(i);
+                            b.append(String.format(Locale.ROOT, " | %d t=%.2f x=%.1f y=%.1f z=%.1f yaw=%.1f pitch=%.1f roll=%.1f fov=%.0f ease=%s", i, k.t, k.x, k.y, k.z, k.yaw, k.pitch, k.roll, k.fov, k.ease));
+                        }
+                        return b.toString();
+                    }
+                    case "at": need(a, 3, "kf at <secs>"); Editor.setKeyAt(d(a[2]), Studio.camera(mc)); return "OK key " + Editor.selected;
+                    case "del": need(a, 3, "kf del <i>"); Editor.selected = Integer.parseInt(a[2]); Editor.removeSelected(); return "OK keys=" + Editor.shot.keys.size();
+                    case "set": {
+                        need(a, 4, "kf set <i> field=value ...");
+                        int i = Integer.parseInt(a[2]);
+                        if (i < 0 || i >= Editor.shot.keys.size()) throw new Usage("no key " + i + "; try 'kf list'");
+                        Shot.Key k = Editor.shot.keys.get(i);
+                        for (int j = 3; j < a.length; j++) {
+                            String[] kv = a[j].split("=", 2);
+                            if (kv.length != 2) throw new Usage("expected field=value, got " + a[j]);
+                            switch (kv[0]) {
+                                case "t" -> { Editor.selected = i; Editor.moveSelected(d(kv[1])); }
+                                case "fov" -> k.fov = Math.max(0, Math.min(170, d(kv[1])));
+                                case "roll" -> k.roll = d(kv[1]);
+                                case "ease" -> { if (!List.of("linear", "smooth", "in", "out").contains(kv[1])) throw new Usage("ease is linear|smooth|in|out"); k.ease = kv[1]; }
+                                case "x" -> k.x = d(kv[1]);
+                                case "y" -> k.y = d(kv[1]);
+                                case "z" -> k.z = d(kv[1]);
+                                case "yaw" -> k.yaw = d(kv[1]);
+                                case "pitch" -> k.pitch = d(kv[1]);
+                                default -> throw new Usage("unknown field " + kv[0]);
+                            }
+                        }
+                        Editor.shot.normalize();
+                        return "OK";
+                    }
+                    default: throw new Usage("kf list|at|set|del");
+                }
+            }
+            case "shotcfg": {
+                need(a, 3, "shotcfg lookat none|me|here|<player>|x,y,z | shotcfg shake <0-1> | shotcfg smooth 0|1 | shotcfg length <secs> | shotcfg name <name>");
+                switch (a[1]) {
+                    case "lookat" -> {
+                        Editor.shot.lookAtPoint = null; Editor.shot.lookAtEntity = null;
+                        switch (a[2]) {
+                            case "none" -> { }
+                            case "me" -> Editor.shot.lookAtEntity = "@self";
+                            case "here" -> Editor.shot.lookAtPoint = Studio.subject(mc);
+                            default -> {
+                                if (a[2].contains(",")) { String[] c = a[2].split(","); Editor.shot.lookAtPoint = new double[]{d(c[0]), d(c[1]), d(c[2])}; }
+                                else Editor.shot.lookAtEntity = a[2];
+                            }
+                        }
+                    }
+                    case "shake" -> Editor.shot.shake = Math.max(0, Math.min(1, d(a[2])));
+                    case "smooth" -> Editor.shot.smoothEnds = a[2].equals("1");
+                    case "length" -> Editor.setLength(secs(a[2]));
+                    case "name" -> Editor.shot.name = a[2].replaceAll("[^A-Za-z0-9._-]", "_");
+                    default -> throw new Usage("shotcfg lookat|shake|smooth|length|name");
+                }
+                return "OK " + Editor.shot;
+            }
+            case "template": {
+                need(a, 2, "template <" + String.join("|", Templates.NAMES) + "> [secs] [scale] [play|record]");
+                if (!Templates.NAMES.contains(a[1])) throw new Usage("templates: " + String.join(", ", Templates.NAMES));
+                double[] subject = Studio.subject(mc), cam = Studio.camera(mc);
+                if (subject == null) throw new Usage("join a world first");
+                Editor.loadTemplate(a[1], subject, cam, a.length > 2 ? secs(a[2]) : 10, a.length > 3 ? d(a[3]) : 1);
+                if (a.length > 4) { String err = Editor.play(a[4].equals("record"), false); if (err != null) return "ERR " + err; }
+                return "OK " + Editor.shot;
+            }
+            case "shot": {
+                need(a, 2, "shot play|record [secs] | shot save [name] | shot load <name> | shot list | shot stop");
+                switch (a[1]) {
+                    case "play", "record" -> {
+                        if (a.length > 2) Editor.setLength(secs(a[2]));
+                        String err = Editor.play(a[1].equals("record"), false);
+                        return err == null ? "OK " + Editor.shot : "ERR " + err;
+                    }
+                    case "save" -> { if (a.length > 2) Editor.shot.name = a[2].replaceAll("[^A-Za-z0-9._-]", "_"); Editor.shot.save(); return "OK saved " + Editor.shot.name; }
+                    case "load" -> { need(a, 3, "shot load <name>"); Editor.shot = Shot.load(a[2]); Editor.selected = -1; return "OK " + Editor.shot; }
+                    case "list" -> { return "OK " + String.join(" ", Shot.list()); }
+                    case "stop" -> { Studio.stop(); return "OK"; }
+                    default -> throw new Usage("shot play|record|save|load|list|stop");
+                }
+            }
             case "awake": need(a, 2, "awake 0|1  (keep the game running in the background)"); Studio.keepAwake = a[1].equals("1"); return "OK";
             case "rec": {
                 need(a, 2, "rec start <name> [fps] | rec stop | rec status");

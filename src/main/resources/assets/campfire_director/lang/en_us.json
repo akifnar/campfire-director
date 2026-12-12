@@ -1,4 +1,5 @@
 {
   "key.campfire_director.panel": "Open camera panel",
-  "key.categories.campfire_director": "Campfire Director"
+  "key.categories.campfire_director": "Campfire Director",
+  "key.campfire_director.key": "Set camera key at the playhead"
 }

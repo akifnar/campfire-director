@@ -27,44 +27,56 @@ public class StudioScreen extends Screen {
         status = addRenderableWidget(new StringWidget(0, y, width, 12, Component.empty(), font));
         y += 14;
 
-        addRenderableWidget(Button.builder(Component.literal("Add point here"), b -> { Studio.addPoint(mc); refresh(); }).bounds(left, y, w, h).build());
-        addRenderableWidget(Button.builder(Component.literal("Undo last point"), b -> {
-            if (!Studio.points.isEmpty()) Studio.points.remove(Studio.points.size() - 1);
-            refresh();
-        }).bounds(right, y, w, h).build());
+        addRenderableWidget(Button.builder(Component.literal("Add key here"), b -> { Editor.addKeyAtEnd(Studio.camera(mc)); refresh(); }).bounds(left, y, w, h).build());
+        addRenderableWidget(Button.builder(Component.literal("Undo last key"), b -> { Editor.removeLast(); refresh(); }).bounds(right, y, w, h).build());
         y += h + gap;
-        addRenderableWidget(Button.builder(Component.literal("Clear points"), b -> { Studio.points.clear(); refresh(); }).bounds(left, y, w, h).build());
+        addRenderableWidget(Button.builder(Component.literal("Clear shot"), b -> { Editor.clear(); refresh(); }).bounds(left, y, w, h).build());
         addRenderableWidget(Button.builder(previewLabel(), b -> { Studio.preview = !Studio.preview; b.setMessage(previewLabel()); }).bounds(right, y, w, h).build());
         y += h + gap;
-        addRenderableWidget(Button.builder(videoLabel(), b -> { Studio.previewInVideo = !Studio.previewInVideo; b.setMessage(videoLabel()); }).bounds(right, y, w, h).build());
-        addRenderableWidget(new AbstractSliderButton(left, y, w, h, Component.empty(), (Studio.seconds - 2) / 58.0) {
+        addRenderableWidget(new AbstractSliderButton(left, y, w, h, Component.empty(), (Studio.length - 2) / 58.0) {
             { updateMessage(); }
-            @Override protected void updateMessage() { setMessage(Component.literal("Length: " + (int) Studio.seconds + " s")); }
-            @Override protected void applyValue() { Studio.seconds = Math.round(2 + value * 58); }
+            @Override protected void updateMessage() { setMessage(Component.literal("Length: " + (int) Studio.length + " s")); }
+            @Override protected void applyValue() { Studio.length = Math.round(2 + value * 58); Editor.setLength(Studio.length); refresh(); }
         });
+        addRenderableWidget(Button.builder(videoLabel(), b -> { Studio.previewInVideo = !Studio.previewInVideo; b.setMessage(videoLabel()); }).bounds(right, y, w, h).build());
+        y += h + gap;
+        addRenderableWidget(Button.builder(templateLabel(), b -> {
+            Studio.template = (Studio.template + 1) % Templates.NAMES.size();
+            b.setMessage(templateLabel());
+            b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(Templates.describe(Templates.NAMES.get(Studio.template)))));
+        }).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(Templates.describe(Templates.NAMES.get(Studio.template))))).bounds(left, y, w, h).build());
+        addRenderableWidget(Button.builder(Component.literal("Use template"), b -> {
+            double[] subject = Studio.subject(mc);
+            if (subject == null) return;
+            Editor.loadTemplate(Templates.NAMES.get(Studio.template), subject, Studio.camera(mc), Studio.length, 1);
+            refresh();
+        }).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Frames the block you look at, or you if you look at the sky."))).bounds(right, y, w, h).build());
         y += h + gap + 6;
 
-        addRenderableWidget(Button.builder(Component.literal("▶ Play path"), b -> { if (Studio.play(false)) onClose(); else refresh(); }).bounds(left, y, w, h).build());
-        addRenderableWidget(Button.builder(Component.literal("● Play and record"), b -> { if (Studio.play(true)) onClose(); else refresh(); }).bounds(right, y, w, h).build());
+        addRenderableWidget(Button.builder(Component.literal("▶ Play"), b -> start(false)).bounds(left, y, w, h).build());
+        addRenderableWidget(Button.builder(Component.literal("● Play and record"), b -> start(true)).bounds(right, y, w, h).build());
         y += h + gap;
-        addRenderableWidget(Button.builder(Component.literal("Orbit around me"), b -> { Studio.orbitMe(mc, false); onClose(); }).bounds(left, y, w, h).build());
-        addRenderableWidget(Button.builder(Component.literal("Orbit and record"), b -> { Studio.orbitMe(mc, true); onClose(); }).bounds(right, y, w, h).build());
-        y += h + gap;
-        addRenderableWidget(Button.builder(Component.literal("■ Stop camera"), b -> { Studio.stop(); refresh(); }).bounds(left, y, w, h).build());
-        addRenderableWidget(Button.builder(hudLabel(mc), b -> { mc.options.hideGui = !mc.options.hideGui; b.setMessage(hudLabel(mc)); }).bounds(right, y, w, h).build());
+        addRenderableWidget(Button.builder(Component.literal("Timeline editor…"), b -> Studio.openTimeline(mc)).bounds(left, y, w, h).build());
+        addRenderableWidget(Button.builder(Component.literal("■ Stop camera"), b -> { Studio.stop(); refresh(); }).bounds(right, y, w, h).build());
         y += h + gap + 6;
 
+        addRenderableWidget(Button.builder(hudLabel(mc), b -> { mc.options.hideGui = !mc.options.hideGui; b.setMessage(hudLabel(mc)); }).bounds(left, y, w, h).build());
         addRenderableWidget(Button.builder(Component.literal("Copy AI setup command"), b -> {
             mc.keyboardHandler.setClipboard(Studio.SETUP_COMMAND);
-            b.setMessage(Component.literal("Copied! Paste it in a terminal"));
-        }).bounds(left, y, w * 2 + gap, h).build());
+            b.setMessage(Component.literal("Copied! Paste in a terminal"));
+        }).bounds(right, y, w, h).build());
         y += h + gap;
-        addRenderableWidget(Button.builder(Component.literal("Open recordings folder"), b -> {
-            net.minecraft.Util.getPlatform().openPath(Config.workDir().resolve("recordings"));
-        }).bounds(left, y, w, h).build());
+        addRenderableWidget(Button.builder(Component.literal("Open recordings folder"), b -> Studio.openFolder(Config.workDir().resolve("recordings"))).bounds(left, y, w, h).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(right, y, w, h).build());
         refresh();
     }
+
+    private void start(boolean record) {
+        String err = Editor.play(record, false);
+        if (err == null) onClose(); else status.setMessage(Component.literal(err));
+    }
+
+    private static Component templateLabel() { return Component.literal("Template: " + Templates.NAMES.get(Studio.template)); }
 
     private static Component videoLabel() { return Component.literal("Path in video: " + (Studio.previewInVideo ? "shown" : "hidden")); }
 
@@ -73,11 +85,7 @@ public class StudioScreen extends Screen {
     private static Component hudLabel(Minecraft mc) { return Component.literal("HUD: " + (mc.options.hideGui ? "hidden" : "shown")); }
 
     private void refresh() {
-        int n = Studio.points.size();
-        String hint = n == 0 ? "Fly to a spot, look where the shot starts, then Add point."
-                : n == 1 ? "1 point. Add at least one more."
-                : n + " points. Press Play, or add more.";
-        status.setMessage(Component.literal(hint));
+        status.setMessage(Component.literal(Editor.summary()));
     }
 
     @Override

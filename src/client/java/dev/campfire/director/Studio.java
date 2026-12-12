@@ -30,10 +30,11 @@ public final class Studio {
     public static final String SETUP_COMMAND =
             "pipx install \"git+https://github.com/akifnar/campfire-director#subdirectory=mcp\" && claude mcp add minecraft -- campfire-director-mcp";
 
-    static KeyMapping panelKey;
-    /** Keyframes captured in the panel: x, y, z, yaw, pitch. */
-    static final List<double[]> points = new ArrayList<>();
-    static double seconds = 10;
+    static KeyMapping panelKey, keyKey;
+    /** Shot length used by the panel slider and templates. */
+    static double length = 10;
+    /** Selected template in the panel. */
+    static int template = 0;
     static boolean preview = true;
     /** Keep drawing the path while a shot plays (shows up in the recording). Off by default. */
     static boolean previewInVideo = false;
@@ -50,13 +51,23 @@ public final class Studio {
     static void init() {
         panelKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.campfire_director.panel", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_J, "key.categories.campfire_director"));
+        keyKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.campfire_director.key", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, "key.categories.campfire_director"));
         writeDiscoveryFile();
     }
 
     /** Called at the end of every client tick. */
     static void tick(Minecraft mc) {
         tick++;
-        while (panelKey.consumeClick()) if (mc.screen == null) mc.setScreen(new StudioScreen());
+        Shot.defaultFov = mc.options.fov().get();
+        while (panelKey.consumeClick()) if (mc.screen == null) openPanel(mc);
+        while (keyKey.consumeClick()) if (mc.screen == null && mc.player != null && !Director.overrideActive()) {
+            // set a key at the timeline playhead (or after the last key), then move the playhead on
+            double at = Editor.playhead <= Editor.shot.duration() && !Editor.shot.keys.isEmpty() ? Editor.playhead : (Editor.shot.keys.isEmpty() ? 0 : Editor.shot.duration() + Editor.SPACING);
+            Editor.setKeyAt(at, camera(mc));
+            Editor.playhead = Editor.shot.duration() + Editor.SPACING;
+            mc.gui.setOverlayMessage(Component.literal(String.format(Locale.ROOT, "Key %d set at %.1f s (%s)", Editor.selected + 1, at, Editor.summary())), false);
+        }
         keepRunningWhileBusy(mc);
         if (shotActive && (Director.finished() || Director.mode == Director.Mode.NONE)) {
             shotActive = false;
@@ -75,8 +86,8 @@ public final class Studio {
                 welcome();
             }
         }
-        boolean showNow = Director.mode == Director.Mode.NONE || (previewInVideo && shotActive);
-        if (preview && points.size() > 0 && showNow && mc.level != null && tick % 4 == 0) drawPreview(mc);
+        boolean showNow = Director.mode == Director.Mode.NONE || Director.scrubbing() || (previewInVideo && shotActive);
+        if (preview && !Editor.shot.keys.isEmpty() && showNow && mc.level != null && tick % 4 == 0) drawPreview(mc);
     }
 
     // ---- 1. no pausing while a shot, recording, performance or benchmark is running
@@ -162,85 +173,111 @@ public final class Studio {
                 .append(" and try again."));
     }
 
-    // ---- 4. panel actions
+    // ---- 4. version-specific helpers for the editor (Editor and Shot are version independent)
 
-    static void addPoint(Minecraft mc) {
+    /** The current camera as x, y, z, yaw, pitch. */
+    static double[] camera(Minecraft mc) {
         Camera cam = mc.gameRenderer.getMainCamera();
         var p = cam.getPosition();
-        points.add(new double[]{p.x, p.y, p.z, cam.getYRot(), cam.getXRot()});
+        return new double[]{p.x, p.y, p.z, cam.getYRot(), cam.getXRot()};
     }
 
-    static boolean play(boolean record) {
-        if (points.size() < 2) return false;
-        List<double[]> k = new ArrayList<>();
-        for (double[] p : points) k.add(p.clone());
-        Director.unwrapYaw(k);
-        Director.keys = k;
-        Director.lookAt = null;
-        Director.seconds = seconds;
-        Director.ease = true;
-        Director.loop = false;
-        if (record) {
-            try {
-                String r = Recorder.start("shot-" + System.currentTimeMillis(), 60);
-                if (!r.startsWith("OK")) {
-                    if (r.contains("ffmpeg")) ffmpegMissing(); else say(Component.literal(r));
-                    return false;
+    /** What a template should frame: the block you look at (up to 128 blocks away), else yourself. */
+    static double[] subject(Minecraft mc) {
+        var pl = mc.player;
+        if (pl == null) return null;
+        var hit = pl.pick(128, 1f, true); // stop at water surfaces, not the sea floor
+        if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+            var v = hit.getLocation();
+            return new double[]{v.x, v.y + 1, v.z};
+        }
+        return new double[]{pl.getX(), pl.getY() + 1.2, pl.getZ()};
+    }
+
+    /** Ground height (top solid block, ignoring leaves) at x, z. */
+    static double ground(Minecraft mc, double x, double z) {
+        return mc.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(x), (int) Math.floor(z));
+    }
+
+    /**
+     * Keeps a template's camera out of the terrain: every key, and the path between keys, stays at
+     * least 2 blocks above the ground. Keys are raised; the look-at target keeps them aimed.
+     */
+    static void keepAboveGround(Minecraft mc, Shot shot) {
+        if (mc.level == null || shot.keys.isEmpty()) return;
+        boolean smooth = shot.smoothEnds;
+        shot.smoothEnds = false;
+        for (int pass = 0; pass < 3; pass++) {
+            double d = shot.duration();
+            int steps = Math.max(8, (int) (d * 10));
+            for (int i = 0; i <= steps; i++) {
+                double t = d * i / steps;
+                double[] p = shot.pose(t);
+                double need = ground(mc, p[0], p[2]) + 2 - p[1];
+                if (need <= 0) continue;
+                // raise the keys around this point
+                for (Shot.Key k : shot.keys) {
+                    double w = d <= 0 ? 1 : Math.max(0, 1 - Math.abs(k.t - t) / Math.max(0.5, d / Math.max(1, shot.keys.size() - 1)));
+                    if (w > 0) k.y += need * w + 0.2;
                 }
-                recordingShot = true;
-            } catch (Exception e) {
-                say(Component.literal("Recording failed: " + e.getMessage()));
-                return false;
             }
         }
-        if (!previewInVideo) ((dev.campfire.director.mixin.ParticleEngineAccess) Minecraft.getInstance().particleEngine).director$clearParticles();
-        Director.startNanos = System.nanoTime();
-        Director.mode = Director.Mode.PATH;
-        shotActive = true;
-        return true;
+        for (Shot.Key k : shot.keys) k.y = Math.max(k.y, ground(mc, k.x, k.z) + 2);
+        shot.smoothEnds = smooth;
     }
 
-    static void orbitMe(Minecraft mc, boolean record) {
-        if (mc.player == null) return;
-        var p = mc.player.position();
-        Director.orbit = new double[]{p.x, p.y + 1, p.z, 12, 6, mc.player.getYRot() + 90, mc.player.getYRot() + 450};
-        Director.seconds = seconds;
-        Director.ease = true;
-        Director.loop = false;
-        if (record) {
-            try {
-                String r = Recorder.start("orbit-" + System.currentTimeMillis(), 60);
-                if (!r.startsWith("OK")) { if (r.contains("ffmpeg")) ffmpegMissing(); else say(Component.literal(r)); return; }
-                recordingShot = true;
-            } catch (Exception e) { say(Component.literal("Recording failed: " + e.getMessage())); return; }
+    /** Starts a recording for a shot. Returns an error message, or null when recording started. */
+    static String startRecording(String name) {
+        try {
+            String r = Recorder.start(name, 60);
+            if (!r.startsWith("OK")) {
+                if (r.contains("ffmpeg")) ffmpegMissing();
+                return r.replaceFirst("^ERR ", "");
+            }
+            recordingShot = true;
+            return null;
+        } catch (Exception e) {
+            return "Recording failed: " + e.getMessage();
         }
-        if (!previewInVideo) ((dev.campfire.director.mixin.ParticleEngineAccess) mc.particleEngine).director$clearParticles();
-        Director.startNanos = System.nanoTime();
-        Director.mode = Director.Mode.ORBIT;
-        shotActive = true;
+    }
+
+    /** Called right before a shot starts playing. */
+    static void beforeShot() {
+        if (!previewInVideo) ((dev.campfire.director.mixin.ParticleEngineAccess) Minecraft.getInstance().particleEngine).director$clearParticles();
     }
 
     static void stop() {
         Director.mode = Director.Mode.NONE;
+        Director.scrubTime = -1;
         shotActive = false;
         if (recordingShot) { recordingShot = false; Recorder.stop(); }
     }
 
-    /** Cyan dust along the spline and a big white dot on each keyframe; drawn at any distance. */
+    static void openPanel(Minecraft mc) { mc.setScreen(new StudioScreen()); }
+
+    static void openTimeline(Minecraft mc) { mc.setScreen(new TimelineScreen()); }
+
+    /** Cyan dust along the shot and a big white dot on each key; drawn at any distance. */
     static void drawPreview(Minecraft mc) {
-        for (double[] p : points) mc.level.addAlwaysVisibleParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1f, 1f, 1f), 4.0f), p[0], p[1], p[2], 0, 0, 0);
-        if (points.size() < 2) return;
-        int n = points.size(), steps = 30 * (n - 1);
-        for (int s = 0; s <= steps; s++) {
-            double t = (double) s / steps * (n - 1);
-            int i = Math.min((int) Math.floor(t), n - 2);
-            double u = t - i;
-            double[] p0 = points.get(Math.max(i - 1, 0)), p1 = points.get(i), p2 = points.get(i + 1), p3 = points.get(Math.min(i + 2, n - 1));
-            mc.level.addAlwaysVisibleParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.25f, 0.9f, 1f), 3.0f),
-                    Director.catmull(p0[0], p1[0], p2[0], p3[0], u),
-                    Director.catmull(p0[1], p1[1], p2[1], p3[1], u),
-                    Director.catmull(p0[2], p1[2], p2[2], p3[2], u), 0, 0, 0);
+        Shot s = Editor.shot;
+        for (Shot.Key k : s.keys) mc.level.addAlwaysVisibleParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1f, 1f, 1f), 4.0f), k.x, k.y, k.z, 0, 0, 0);
+        if (s.keys.size() < 2) return;
+        double d = s.duration();
+        int steps = Math.max(20, (int) (d * 12));
+        boolean smooth = s.smoothEnds;
+        s.smoothEnds = false; // sample evenly along the path, not along the eased timing
+        for (int i = 0; i <= steps; i++) {
+            double[] p = s.pose(d * i / steps);
+            mc.level.addAlwaysVisibleParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.25f, 0.9f, 1f), 3.0f), p[0], p[1], p[2], 0, 0, 0);
         }
+        s.smoothEnds = smooth;
+    }
+
+    static void openFolder(Path dir) {
+        String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
+        String[] cmd = os.contains("mac") ? new String[]{"open", dir.toString()}
+                : os.contains("win") ? new String[]{"explorer", dir.toString()} : new String[]{"xdg-open", dir.toString()};
+        try { new ProcessBuilder(cmd).start(); } catch (Exception e) { say(Component.literal("Recordings are in " + dir)); }
     }
 
     private Studio() { }
