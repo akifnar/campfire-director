@@ -140,6 +140,7 @@ public class StudioScreen extends Screen {
         try {
             if (Editor.shot.name == null || Editor.shot.name.equals("shot")) Editor.shot.name = "shot-" + System.currentTimeMillis() / 1000;
             Editor.shot.save();
+            Editor.loadedFile = Editor.shot.name;
             message = "Saved as " + Editor.shot.name + ".";
         } catch (Exception e) { message = "Save failed: " + e.getMessage(); }
     }
@@ -147,11 +148,10 @@ public class StudioScreen extends Screen {
     private void loadNext() {
         var names = Shot.list();
         if (names.isEmpty()) { message = "No saved shots yet."; return; }
-        int i = names.indexOf(Editor.shot.name);
+        int i = names.indexOf(Editor.loadedFile != null ? Editor.loadedFile : Editor.shot.name);
         String next = names.get((i + 1) % names.size());
         try {
-            Editor.shot = Shot.load(next);
-            Editor.selected = -1;
+            Editor.load(next);
             message = "Loaded " + next + " (" + Editor.summary() + ").";
         } catch (Exception e) { message = "Load failed: " + e.getMessage(); }
     }

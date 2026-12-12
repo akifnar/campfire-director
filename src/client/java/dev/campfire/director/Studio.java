@@ -140,7 +140,7 @@ public final class Studio {
         }
         // a pause menu that is open when filming starts (or that the OS opened in the background) would freeze
         // the shot; a menu opened on purpose with Esc during a focused shot is left alone
-        boolean filming = Director.overrideActive() && !Director.scrubbing() || Recorder.on;
+        boolean filming = Director.overrideActive() && !Director.scrubbing() || Recorder.on || Performance.running || keepAwake;
         if (filming && mc.screen instanceof net.minecraft.client.gui.screens.PauseScreen && (!wasFilming || !mc.isWindowActive())) mc.setScreen(null);
         wasFilming = filming;
     }
@@ -307,8 +307,8 @@ public final class Studio {
     /** Whether the path line should be drawn this frame (never during playback unless filming it on purpose). */
     static boolean pathVisibleNow() {
         if (!preview) return false;
-        if (Director.mode == Director.Mode.NONE || Director.scrubbing()) return true;
-        return previewInVideo && shotActive && recordingShot;
+        if (Recorder.on) return previewInVideo; // never in a recording unless asked for
+        return Director.mode == Director.Mode.NONE || Director.scrubbing();
     }
 
     /** Points along the shot, evenly spaced in time (ignoring ease-in/out), for drawing the path. */

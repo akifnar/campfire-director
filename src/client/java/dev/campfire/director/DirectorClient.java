@@ -289,7 +289,7 @@ public class DirectorClient implements ClientModInitializer {
                 Director.mode = Director.Mode.FOLLOW; return "OK";
             }
             case "camoff": Director.mode = Director.Mode.NONE; Director.lookAt = null; return "OK";
-            case "camdone": return Director.finished() || Director.mode == Director.Mode.NONE ? "OK done" : String.format(Locale.ROOT, "OK running %.2f", Director.progress());
+            case "camdone": return Director.finished() || Director.mode == Director.Mode.NONE || Director.scrubbing() ? "OK done" : String.format(Locale.ROOT, "OK running %.2f", Director.progress());
             case "showplayer": need(a, 2, "showplayer 0|1"); Director.showPlayer = a[1].equals("1"); return "OK";
             case "key": {
                 need(a, 3, "key <name> down|up|click");
@@ -361,7 +361,13 @@ public class DirectorClient implements ClientModInitializer {
                         return "OK key " + Editor.selected + " of " + Editor.shot.keys.size();
                     }
                     case "at": need(a, 3, "kf at <secs>"); Editor.setKeyAt(d(a[2]), Studio.camera(mc)); return "OK key " + Editor.selected;
-                    case "del": need(a, 3, "kf del <i>"); Editor.selected = Integer.parseInt(a[2]); Editor.removeSelected(); return "OK keys=" + Editor.shot.keys.size();
+                    case "del": {
+                        need(a, 3, "kf del <i>");
+                        int i = Integer.parseInt(a[2]);
+                        if (i < 0 || i >= Editor.shot.keys.size()) throw new Usage("no key " + i + "; try 'kf list'");
+                        Editor.selected = i; Editor.removeSelected(); Editor.shot.normalize();
+                        return "OK keys=" + Editor.shot.keys.size();
+                    }
                     case "set": {
                         need(a, 4, "kf set <i> field=value ...");
                         int i = Integer.parseInt(a[2]);
@@ -430,7 +436,7 @@ public class DirectorClient implements ClientModInitializer {
                         return err == null ? "OK " + Editor.shot : "ERR " + err;
                     }
                     case "save" -> { if (a.length > 2) Editor.shot.name = a[2].replaceAll("[^A-Za-z0-9._-]", "_"); Editor.shot.save(); return "OK saved " + Editor.shot.name; }
-                    case "load" -> { need(a, 3, "shot load <name>"); Editor.shot = Shot.load(a[2]); Editor.selected = -1; return "OK " + Editor.shot; }
+                    case "load" -> { need(a, 3, "shot load <name>"); Editor.load(a[2]); return "OK " + Editor.shot; }
                     case "list" -> { return "OK " + String.join(" ", Shot.list()); }
                     case "stop" -> { Studio.stop(); return "OK"; }
                     default -> throw new Usage("shot play|record|save|load|list|stop");

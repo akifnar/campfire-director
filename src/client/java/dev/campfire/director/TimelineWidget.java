@@ -45,7 +45,7 @@ public class TimelineWidget extends AbstractWidget {
             g.fill(x - 2, y0 + 3, x + 3, y1 - 3, c);
         }
         double head = Director.mode == Director.Mode.SHOT && !Director.scrubbing() && Studio.shotActive
-                ? Editor.playhead + (System.nanoTime() - Director.startNanos) / 1e9 : Editor.playhead;
+                ? Math.min(Director.elapsed(), Editor.shot.duration()) : Editor.playhead;
         int hx = toX(Math.min(head, span));
         g.fill(hx, y0 - 2, hx + 1, y1 + 2, Studio.shotActive ? PLAYING : HEAD);
     }
