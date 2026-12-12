@@ -27,6 +27,13 @@ public final class Flat {
 
     static int width(String s) { return Minecraft.getInstance().font.width(s); }
 
+    /** Shortens text with an ellipsis so it fits in max pixels. */
+    static String fit(String s, int max) {
+        if (width(s) <= max) return s;
+        while (s.length() > 1 && width(s + "…") > max) s = s.substring(0, s.length() - 1);
+        return s + "…";
+    }
+
     /** Base: hover background and an optional accent bar on the left. */
     abstract static class Base extends AbstractWidget {
         Base(int x, int y, int w, int h) { super(x, y, w, h, Component.empty()); }
