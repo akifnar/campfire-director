@@ -49,7 +49,8 @@ public class StudioScreen extends Screen {
         }
 
         int y = top;
-        int cw = 150, cx = contentX + contentW - cw;
+        // controls take about half of the row, so labels never run into them on small windows
+        int cw = Math.min(150, contentW / 2), cx = contentX + contentW - cw;
         switch (tab) {
             case 0 -> {
                 row("Keys", "Fly somewhere and add a key where the camera should be. Tip: in the world, K sets a key at the timeline playhead.",
@@ -131,6 +132,15 @@ public class StudioScreen extends Screen {
         addRenderableWidget(new Flat.Button(contentX + 2 * (fw + 4), footerY, fw, 22, () -> "Timeline ▸", b -> Studio.openTimeline(mc), false));
     }
 
+    private int cw() { return Math.min(150, contentW / 2); }
+
+    /** Bottom of the lowest control, so the help text never covers it. */
+    private int lastRowBottom() {
+        int b = 0;
+        for (Row r : rows) b = Math.max(b, r.widget().getY() + r.widget().getHeight());
+        return b;
+    }
+
     private void row(String label, String desc, AbstractWidget w, int y) {
         rows.add(new Row(label, desc, w, y));
         addRenderableWidget(w);
@@ -201,10 +211,10 @@ public class StudioScreen extends Screen {
         Flat.text(g, summary, contentX + contentW - Flat.width(summary), top - 18, Flat.TEXT_DIM);
         String hover = message;
         for (Row r : rows) {
-            if (!r.label().isEmpty()) Flat.text(g, r.label(), contentX, r.y() + 6, (r.widget().isHovered() || r.widget().isFocused()) ? Flat.TEXT : Flat.TEXT_DIM);
+            if (!r.label().isEmpty()) Flat.text(g, Flat.fit(r.label(), contentW - cw() - 6), contentX, r.y() + 6, (r.widget().isHovered() || r.widget().isFocused()) ? Flat.TEXT : Flat.TEXT_DIM);
             if (r.widget().isHovered()) hover = r.desc();
         }
-        if (hover != null) {
+        if (hover != null && footerY - 24 > lastRowBottom()) {
             int y = footerY - 24;
             for (var line : font.split(Component.literal(hover), contentW)) {
                 g.text(font, line, contentX, y, Flat.TEXT_DIM, false);

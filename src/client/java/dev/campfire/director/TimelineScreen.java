@@ -114,7 +114,9 @@ public class TimelineScreen extends Screen {
         super.extractRenderState(g);
         // ruler labels above the track: one per second, thinned out when it gets crowded
         double span = track.span();
-        int step = span <= 12 ? 1 : span <= 30 ? 2 : span <= 60 ? 5 : 10;
+        // pick a label step that keeps labels at least ~26 px apart
+        int step = 1;
+        for (int st : new int[]{1, 2, 5, 10, 15, 30, 60}) { step = st; if (track.toX(st) - track.toX(0) >= 26) break; }
         int rightEdge = width - M - 40; // leave room for the time readout
         for (int s = 0; s <= (int) span; s += step) if (track.toX(s) < rightEdge) Flat.text(g, s + "s", track.toX(s) - (s == 0 ? 0 : Flat.width(s + "s") / 2), stripTop + 4, Flat.TEXT_DIM);
         String right = String.format(Locale.ROOT, "%.1f s", Editor.playhead);
