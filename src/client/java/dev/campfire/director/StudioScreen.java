@@ -1,15 +1,29 @@
 package dev.campfire.director;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.AbstractSliderButton;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** The camera panel (J). Only widgets, no custom drawing, so it ports easily between versions. */
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The camera panel (J), laid out like Sodium's options: tabs on the left, labelled rows on the right,
+ * a description of the hovered row at the bottom and the main actions in a footer.
+ */
 public class StudioScreen extends Screen {
-    private StringWidget status;
+    static int tab = 0;
+    static final String[] TABS = {"Shot", "Templates", "Recording", "Settings"};
+    static double templateScale = 1;
+
+    private record Row(String label, String desc, AbstractWidget widget, int y) { }
+
+    private final List<Row> rows = new ArrayList<>();
+    private String message = null;
+    private int side, sideX, top, contentX, contentW, footerY;
 
     public StudioScreen() {
         super(Component.literal("Campfire Director"));
@@ -18,74 +32,155 @@ public class StudioScreen extends Screen {
     @Override
     protected void init() {
         Minecraft mc = Minecraft.getInstance();
-        int w = 150, h = 20, gap = 3, left = width / 2 - w - gap / 2, right = width / 2 + gap / 2;
-        int total = 12 + 14 + 8 * (h + gap) + 2 * 6; // title, status, 8 button rows, 2 section breaks
-        int y = Math.max(4, (height - total) / 2);
+        rows.clear();
+        // two floating cards (tabs, content) centred on screen, so the world stays visible around them
+        int cardsW = Math.min(width - 24, 470);
+        side = Math.min(110, cardsW / 4);
+        int left = (width - cardsW) / 2;
+        top = Math.max(30, height / 2 - 118);
+        sideX = left;
+        contentX = left + side + 14;
+        contentW = cardsW - side - 14 - 8;
 
-        addRenderableWidget(new StringWidget(0, y, width, 12, title, font));
-        y += 12;
-        status = addRenderableWidget(new StringWidget(0, y, width, 12, Component.empty(), font));
-        y += 14;
+        for (int i = 0; i < TABS.length; i++) {
+            final int t = i;
+            addRenderableWidget(new Flat.Button(sideX + 6, top + i * 22, side - 12, 20, () -> TABS[t], b -> { tab = t; message = null; rebuildWidgets(); }, false)
+                    .selectedWhen(() -> tab == t));
+        }
 
-        addRenderableWidget(Button.builder(Component.literal("Add key here"), b -> { Editor.addKeyAtEnd(Studio.camera(mc)); refresh(); }).bounds(left, y, w, h).build());
-        addRenderableWidget(Button.builder(Component.literal("Undo last key"), b -> { Editor.removeLast(); refresh(); }).bounds(right, y, w, h).build());
-        y += h + gap;
-        addRenderableWidget(Button.builder(Component.literal("Clear shot"), b -> { Editor.clear(); refresh(); }).bounds(left, y, w, h).build());
-        addRenderableWidget(Button.builder(previewLabel(), b -> { Studio.preview = !Studio.preview; b.setMessage(previewLabel()); }).bounds(right, y, w, h).build());
-        y += h + gap;
-        addRenderableWidget(new AbstractSliderButton(left, y, w, h, Component.empty(), (Studio.length - 2) / 58.0) {
-            { updateMessage(); }
-            @Override protected void updateMessage() { setMessage(Component.literal("Length: " + (int) Studio.length + " s")); }
-            @Override protected void applyValue() { Studio.length = Math.round(2 + value * 58); Editor.setLength(Studio.length); refresh(); }
-        });
-        addRenderableWidget(Button.builder(videoLabel(), b -> { Studio.previewInVideo = !Studio.previewInVideo; b.setMessage(videoLabel()); }).bounds(right, y, w, h).build());
-        y += h + gap;
-        addRenderableWidget(Button.builder(templateLabel(), b -> {
-            Studio.template = (Studio.template + 1) % Templates.NAMES.size();
-            b.setMessage(templateLabel());
-            b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(Templates.describe(Templates.NAMES.get(Studio.template)))));
-        }).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(Templates.describe(Templates.NAMES.get(Studio.template))))).bounds(left, y, w, h).build());
-        addRenderableWidget(Button.builder(Component.literal("Use template"), b -> {
-            double[] subject = Studio.subject(mc);
-            if (subject == null) return;
-            Editor.loadTemplate(Templates.NAMES.get(Studio.template), subject, Studio.camera(mc), Studio.length, 1);
-            refresh();
-        }).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Frames the block you look at, or you if you look at the sky."))).bounds(right, y, w, h).build());
-        y += h + gap + 6;
+        int y = top;
+        int cw = 150, cx = contentX + contentW - cw;
+        switch (tab) {
+            case 0 -> {
+                row("Keys", "Fly somewhere and add a key where the camera should be. Tip: in the world, K sets a key at the timeline playhead.",
+                        new Flat.Button(cx, y, cw / 2 - 1, 20, () -> "+ Add here", b -> { Editor.addKeyAtEnd(Studio.camera(mc)); message = null; }, false), y);
+                addRenderableWidget(new Flat.Button(cx + cw / 2 + 1, y, cw / 2 - 1, 20, () -> "Undo", b -> Editor.removeLast(), false));
+                y += 24;
+                row("Length", "Stretches or squeezes the whole shot. Also the length of new templates.",
+                        new Flat.Slider(cx, y, cw, 20, 2, 60, 1, () -> Editor.shot.keys.size() >= 2 ? Editor.shot.duration() : Studio.length, v -> { Studio.length = v; Editor.setLength(v); }, v -> String.format(Locale.ROOT, "%.0f s", v)), y);
+                y += 24;
+                row("Look at", "Keep the camera pointed at something while it moves: the block you are looking at now, or you.",
+                        new Flat.Button(cx, y, cw, 20, StudioScreen::lookLabel, b -> cycleLook(mc), false), y);
+                y += 24;
+                row("Handheld shake", "A gentle wobble, like a camera held by hand.",
+                        new Flat.Slider(cx, y, cw, 20, 0, 1, 0.05, () -> Editor.shot.shake, v -> Editor.shot.shake = v, v -> v < 0.01 ? "Off" : String.format(Locale.ROOT, "%.0f%%", v * 100)), y);
+                y += 24;
+                row("Ease in and out", "Start and stop gently instead of at full speed.",
+                        new Flat.Toggle(cx, y, cw, 20, () -> Editor.shot.smoothEnds, () -> Editor.shot.smoothEnds = !Editor.shot.smoothEnds, "On", "Off"), y);
+                y += 24;
+                row("Clear shot", "Removes every key and starts over.",
+                        new Flat.Button(cx, y, cw, 20, () -> "Clear", b -> Editor.clear(), false), y);
+            }
+            case 1 -> {
+                row("Size", "How far the camera stays from the subject: 1 for a player or a house, 3 for a big build.",
+                        new Flat.Slider(cx, y, cw, 20, 0.5, 4, 0.25, () -> templateScale, v -> templateScale = v, v -> String.format(Locale.ROOT, "%.2fx", v)), y);
+                y += 24;
+                for (String name : Templates.NAMES) {
+                    row(Templates.label(name), Templates.describe(name) + ". Frames the block you look at, or you when you look at the sky.",
+                            new Flat.Button(cx, y, cw, 20, () -> "Use", b -> useTemplate(mc, name), false), y);
+                    y += 22;
+                }
+            }
+            case 2 -> {
+                row("Path preview", "Draws the camera path in the world as a cyan line with white dots.",
+                        new Flat.Toggle(cx, y, cw, 20, () -> Studio.preview, () -> Studio.preview = !Studio.preview, "Shown", "Hidden"), y);
+                y += 24;
+                row("Path in video", "Keep the cyan line visible in recordings. Usually you want this off.",
+                        new Flat.Toggle(cx, y, cw, 20, () -> Studio.previewInVideo, () -> Studio.previewInVideo = !Studio.previewInVideo, "Shown", "Hidden"), y);
+                y += 24;
+                row("HUD", "Hide the hotbar and crosshair for clean footage.",
+                        new Flat.Toggle(cx, y, cw, 20, () -> !mc.options.hideGui, () -> mc.options.hideGui = !mc.options.hideGui, "Shown", "Hidden"), y);
+                y += 24;
+                row("Recordings", "MP4 files are saved in your instance's director/recordings folder.",
+                        new Flat.Button(cx, y, cw, 20, () -> "Open folder", b -> Studio.openFolder(Config.workDir().resolve("recordings")), false), y);
+                y += 24;
+                row("Camera", "Stops a running shot and gives the camera back to you.",
+                        new Flat.Button(cx, y, cw, 20, () -> "Stop", b -> Studio.stop(), false), y);
+            }
+            default -> {
+                row("Run in background", "Keep the game running (no pause menu) when you click into another window. Shots and recordings always keep running.",
+                        new Flat.Toggle(cx, y, cw, 20, () -> Config.get().keepRunning, () -> { Config.get().keepRunning = !Config.get().keepRunning; Config.save(); }, "On", "Off"), y);
+                y += 24;
+                row("AI assistant", "Copies the one-line setup for Claude Code. The README covers Claude Desktop, Gemini CLI and Cursor.",
+                        new Flat.Button(cx, y, cw, 20, () -> message != null && message.startsWith("Copied") ? "Copied!" : "Copy setup command", b -> {
+                            mc.keyboardHandler.setClipboard(Studio.SETUP_COMMAND);
+                            message = "Copied. Paste it in a terminal.";
+                        }, false), y);
+                y += 24;
+                row("Hotkeys", "J panel, K set key, H play/stop, Y record/stop, U timeline. Change them in Controls.",
+                        new Flat.Button(cx, y, cw, 20, () -> "Controls…", b -> mc.setScreen(new net.minecraft.client.gui.screens.options.controls.KeyBindsScreen(this, mc.options)), false), y);
+            }
+        }
 
-        addRenderableWidget(Button.builder(Component.literal("▶ Play"), b -> start(false)).bounds(left, y, w, h).build());
-        addRenderableWidget(Button.builder(Component.literal("● Play and record"), b -> start(true)).bounds(right, y, w, h).build());
-        y += h + gap;
-        addRenderableWidget(Button.builder(Component.literal("Timeline editor…"), b -> Studio.openTimeline(mc)).bounds(left, y, w, h).build());
-        addRenderableWidget(Button.builder(Component.literal("■ Stop camera"), b -> { Studio.stop(); refresh(); }).bounds(right, y, w, h).build());
-        y += h + gap + 6;
+        // room for two lines of help text, then the footer
+        footerY = Math.max(y + 24, top + 120) + 26;
+        addRenderableWidget(new Flat.Button(sideX + 6, footerY, side - 12, 22, () -> "Done", b -> onClose(), false));
+        int fw = (contentW - 8) / 3;
+        addRenderableWidget(new Flat.Button(contentX, footerY, fw, 22, () -> "▶ Play", b -> start(false), false));
+        addRenderableWidget(new Flat.Button(contentX + fw + 4, footerY, fw, 22, () -> "● Record", b -> start(true), true));
+        addRenderableWidget(new Flat.Button(contentX + 2 * (fw + 4), footerY, fw, 22, () -> "Timeline ▸", b -> Studio.openTimeline(mc), false));
+    }
 
-        addRenderableWidget(Button.builder(hudLabel(mc), b -> { mc.options.hideGui = !mc.options.hideGui; b.setMessage(hudLabel(mc)); }).bounds(left, y, w, h).build());
-        addRenderableWidget(Button.builder(Component.literal("Copy AI setup command"), b -> {
-            mc.keyboardHandler.setClipboard(Studio.SETUP_COMMAND);
-            b.setMessage(Component.literal("Copied! Paste in a terminal"));
-        }).bounds(right, y, w, h).build());
-        y += h + gap;
-        addRenderableWidget(Button.builder(Component.literal("Open recordings folder"), b -> Studio.openFolder(Config.workDir().resolve("recordings"))).bounds(left, y, w, h).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(right, y, w, h).build());
-        refresh();
+    private void row(String label, String desc, AbstractWidget w, int y) {
+        rows.add(new Row(label, desc, w, y));
+        addRenderableWidget(w);
+    }
+
+    private void useTemplate(Minecraft mc, String name) {
+        double[] subject = Studio.subject(mc);
+        if (subject == null) return;
+        Editor.loadTemplate(name, subject, Studio.camera(mc), Studio.length, templateScale);
+        message = "Loaded " + Templates.label(name) + ". Press Play or Record, or fine-tune it in the timeline.";
     }
 
     private void start(boolean record) {
         String err = Editor.play(record, false);
-        if (err == null) onClose(); else status.setMessage(Component.literal(err));
+        if (err == null) onClose(); else message = err;
     }
 
-    private static Component templateLabel() { return Component.literal("Template: " + Templates.NAMES.get(Studio.template)); }
+    static String lookLabel() {
+        Shot s = Editor.shot;
+        return s.lookAtEntity != null ? (s.lookAtEntity.equals("@self") ? "Me" : s.lookAtEntity) : s.lookAtPoint != null ? "Fixed point" : "Free";
+    }
 
-    private static Component videoLabel() { return Component.literal("Path in video: " + (Studio.previewInVideo ? "shown" : "hidden")); }
+    /** Free → the block you look at → you → free. */
+    static void cycleLook(Minecraft mc) {
+        Shot s = Editor.shot;
+        if (s.lookAtPoint == null && s.lookAtEntity == null) s.lookAtPoint = Studio.subject(mc);
+        else if (s.lookAtPoint != null) { s.lookAtPoint = null; s.lookAtEntity = "@self"; }
+        else s.lookAtEntity = null;
+    }
 
-    private static Component previewLabel() { return Component.literal("Path preview: " + (Studio.preview ? "on" : "off")); }
+    @Override
+    public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
+        // no blur: dark panels, the world stays visible in between
+        int bottom = footerY + 22 + 6;
+        Flat.fill(g, sideX, top - 28, sideX + side, bottom, 0xE0101014);
+        Flat.fill(g, sideX, top - 28, sideX + 2, bottom, Flat.ACCENT);
+        Flat.fill(g, contentX - 8, top - 28, contentX + contentW + 8, bottom, 0xD0101014);
+        Flat.fill(g, contentX - 8, top - 6, contentX + contentW + 8, top - 5, 0x30FFFFFF);
+    }
 
-    private static Component hudLabel(Minecraft mc) { return Component.literal("HUD: " + (mc.options.hideGui ? "hidden" : "shown")); }
-
-    private void refresh() {
-        status.setMessage(Component.literal(Editor.summary()));
+    @Override
+    public void render(GuiGraphics g, int mx, int my, float pt) {
+        super.render(g, mx, my, pt);
+        Flat.text(g, "Campfire", sideX + 8, top - 22, Flat.ACCENT);
+        Flat.text(g, "Director", sideX + 8, top - 12, Flat.TEXT);
+        Flat.text(g, TABS[tab], contentX, top - 18, Flat.TEXT);
+        String summary = Editor.summary();
+        Flat.text(g, summary, contentX + contentW - Flat.width(summary), top - 18, Flat.TEXT_DIM);
+        String hover = message;
+        for (Row r : rows) {
+            Flat.text(g, r.label(), contentX, r.y() + 6, r.widget().isHoveredOrFocused() ? Flat.TEXT : Flat.TEXT_DIM);
+            if (r.widget().isHovered()) hover = r.desc();
+        }
+        if (hover != null) {
+            int y = footerY - 24;
+            for (var line : font.split(Component.literal(hover), contentW)) {
+                g.drawString(font, line, contentX, y, Flat.TEXT_DIM, false);
+                y += 10;
+            }
+        }
     }
 
     @Override

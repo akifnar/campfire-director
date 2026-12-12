@@ -21,8 +21,12 @@ public final class Config {
     public String ffmpeg = "";
     /** Video encoder; empty = h264_videotoolbox on macOS, libx264 elsewhere. */
     public String encoder = "";
-    /** Set after the first-run chat hint has been shown. */
+    /** Set after the first-run chat hint has been shown (1.x). */
     public boolean welcomed = false;
+    /** The last version whose quick-start guide was shown in chat. */
+    public int welcomeVersion = 0;
+    /** Never show the pause menu when the window loses focus (panel: Settings > Run in background). */
+    public boolean keepRunning = false;
 
     static Config INSTANCE;
 

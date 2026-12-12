@@ -142,6 +142,7 @@ public final class Editor {
     static void previewAt(double t) {
         playhead = Math.max(0, Math.min(t, shot.duration()));
         if (shot.keys.isEmpty()) return;
+        Studio.clearParticles(); // the camera jumps: old preview dots would sit right in front of it
         Director.scrubShot(shot, playhead);
     }
 

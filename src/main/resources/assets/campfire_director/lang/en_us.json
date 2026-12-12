@@ -1,5 +1,8 @@
 {
   "key.campfire_director.panel": "Open camera panel",
   "key.categories.campfire_director": "Campfire Director",
-  "key.campfire_director.key": "Set camera key at the playhead"
+  "key.campfire_director.key": "Set camera key at the playhead",
+  "key.campfire_director.play": "Play / stop the shot",
+  "key.campfire_director.record": "Record / stop the shot",
+  "key.campfire_director.timeline": "Open the timeline"
 }

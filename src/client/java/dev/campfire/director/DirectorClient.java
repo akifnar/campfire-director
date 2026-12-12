@@ -327,7 +327,7 @@ public class DirectorClient implements ClientModInitializer {
                 return "OK";
             }
             case "packlist": return "OK " + String.join(",", mc.getResourcePackRepository().getSelectedIds());
-            case "panel": Studio.openPanel(mc); return "OK";
+            case "panel": if (a.length > 1) StudioScreen.tab = Math.max(0, Math.min(StudioScreen.TABS.length - 1, Integer.parseInt(a[1]))); Studio.openPanel(mc); return "OK";
             case "timeline": Studio.openTimeline(mc); return "OK";
             case "point": {
                 need(a, 2, "point add|undo|clear|list|preview 0|1|invideo 0|1");
@@ -342,7 +342,7 @@ public class DirectorClient implements ClientModInitializer {
                 return "OK points=" + Editor.shot.keys.size();
             }
             case "kf": {
-                need(a, 2, "kf list | kf at <secs> (key from the current camera) | kf set <i> t=|fov=|roll=|ease=|x=|y=|z=|yaw=|pitch= ... | kf del <i>");
+                need(a, 2, "kf list | kf add <x> <y> <z> [yaw] [pitch] [secs] | kf at <secs> (key from the current camera) | kf set <i> t=|fov=|roll=|ease=|x=|y=|z=|yaw=|pitch= ... | kf del <i>");
                 switch (a[1]) {
                     case "list": {
                         StringBuilder b = new StringBuilder("OK " + Editor.shot);
@@ -351,6 +351,13 @@ public class DirectorClient implements ClientModInitializer {
                             b.append(String.format(Locale.ROOT, " | %d t=%.2f x=%.1f y=%.1f z=%.1f yaw=%.1f pitch=%.1f roll=%.1f fov=%.0f ease=%s", i, k.t, k.x, k.y, k.z, k.yaw, k.pitch, k.roll, k.fov, k.ease));
                         }
                         return b.toString();
+                    }
+                    case "add": {
+                        need(a, 5, "kf add <x> <y> <z> [yaw] [pitch] [secs]");
+                        double[] cam = Studio.camera(mc);
+                        double[] c = {d(a[2]), d(a[3]), d(a[4]), a.length > 5 ? d(a[5]) : cam[3], a.length > 6 ? d(a[6]) : cam[4]};
+                        if (a.length > 7) Editor.setKeyAt(d(a[7]), c); else Editor.addKeyAtEnd(c);
+                        return "OK key " + Editor.selected + " of " + Editor.shot.keys.size();
                     }
                     case "at": need(a, 3, "kf at <secs>"); Editor.setKeyAt(d(a[2]), Studio.camera(mc)); return "OK key " + Editor.selected;
                     case "del": need(a, 3, "kf del <i>"); Editor.selected = Integer.parseInt(a[2]); Editor.removeSelected(); return "OK keys=" + Editor.shot.keys.size();

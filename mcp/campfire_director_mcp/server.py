@@ -241,14 +241,23 @@ def shot_template(name: str, seconds: float = 10, scale: float = 1.0, action: st
 
 @mcp.tool()
 def shot_keyframe(action: str, index: int = -1, at_seconds: float = -1, fov: float = -1, roll: float | None = None,
-                  ease: str = "", time: float = -1) -> str:
+                  ease: str = "", time: float = -1, x: float | None = None, y: float | None = None, z: float | None = None,
+                  yaw: float | None = None, pitch: float | None = None) -> str:
     """Edit the current shot (the one the J panel and timeline show).
-    action: list (show keys) | add (key from the current camera at at_seconds, or after the last key) |
+    action: list (show keys) | add (a key at x, y, z [yaw, pitch] when given, else from the current camera;
+    at at_seconds, or after the last key) |
     set (change key `index`: fov in degrees, 0 = normal; roll = tilt in degrees; ease = linear|smooth|in|out;
     time = new time in seconds) | delete (key `index`) | clear."""
     if action == "list":
         return ok(d("kf list"))
     if action == "add":
+        if x is not None and y is not None and z is not None:
+            parts = [num(x), num(y), num(z)]
+            if yaw is not None or pitch is not None or at_seconds >= 0:
+                parts += [num(yaw if yaw is not None else 0), num(pitch if pitch is not None else 0)]
+            if at_seconds >= 0:
+                parts.append(num(at_seconds))
+            return ok(d("kf add " + " ".join(parts)))
         return ok(d(f"kf at {num(at_seconds)}" if at_seconds >= 0 else "point add"))
     if action == "delete":
         return ok(d(f"kf del {index}"))
@@ -260,8 +269,10 @@ def shot_keyframe(action: str, index: int = -1, at_seconds: float = -1, fov: flo
         if roll is not None: parts.append(f"roll={num(roll)}")
         if ease: parts.append(f"ease={ease}")
         if time >= 0: parts.append(f"t={num(time)}")
+        for name, v in (("x", x), ("y", y), ("z", z), ("yaw", yaw), ("pitch", pitch)):
+            if v is not None: parts.append(f"{name}={num(v)}")
         if not parts:
-            raise ToolError("set needs at least one of fov, roll, ease, time")
+            raise ToolError("set needs at least one of fov, roll, ease, time, x, y, z, yaw, pitch")
         return ok(d(f"kf set {index} " + " ".join(parts)))
     raise ToolError("action must be list, add, set, delete or clear")
 

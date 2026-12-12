@@ -9,6 +9,19 @@ import java.util.List;
 public final class Templates {
     public static final List<String> NAMES = List.of("drone", "pushin", "flyby", "crane", "dolly", "orbit", "topdown");
 
+    public static String label(String name) {
+        return switch (name) {
+            case "drone" -> "Drone reveal";
+            case "pushin" -> "Push in";
+            case "flyby" -> "Flyby";
+            case "crane" -> "Crane up";
+            case "dolly" -> "Dolly zoom";
+            case "orbit" -> "Orbit";
+            case "topdown" -> "Top down";
+            default -> name;
+        };
+    }
+
     public static String describe(String name) {
         return switch (name) {
             case "drone" -> "Drone reveal: rises and pulls back from the subject";

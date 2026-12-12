@@ -30,7 +30,7 @@ public final class Studio {
     public static final String SETUP_COMMAND =
             "pipx install \"git+https://github.com/akifnar/campfire-director#subdirectory=mcp\" && claude mcp add minecraft -- campfire-director-mcp";
 
-    static KeyMapping panelKey, keyKey;
+    static KeyMapping panelKey, keyKey, playKey, recordKey, timelineKey;
     /** Shot length used by the panel slider and templates. */
     static double length = 10;
     /** Selected template in the panel. */
@@ -51,16 +51,35 @@ public final class Studio {
     static void init() {
         panelKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.campfire_director.panel", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_J, "key.categories.campfire_director"));
-        keyKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.campfire_director.key", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, "key.categories.campfire_director"));
+        keyKey = bind("key", GLFW.GLFW_KEY_K);
+        playKey = bind("play", GLFW.GLFW_KEY_H);
+        recordKey = bind("record", GLFW.GLFW_KEY_Y);
+        timelineKey = bind("timeline", GLFW.GLFW_KEY_U);
         writeDiscoveryFile();
     }
+
+    static KeyMapping bind(String name, int key) {
+        return KeyBindingHelper.registerKeyBinding(new KeyMapping("key.campfire_director." + name, InputConstants.Type.KEYSYM, key, "key.categories.campfire_director"));
+    }
+
+    static String keyName(KeyMapping k) { return k == null ? "?" : k.getTranslatedKeyMessage().getString(); }
+
+    static void overlay(Minecraft mc, String text) { mc.gui.setOverlayMessage(Component.literal(text), false); }
 
     /** Called at the end of every client tick. */
     static void tick(Minecraft mc) {
         tick++;
         Shot.defaultFov = mc.options.fov().get();
         while (panelKey.consumeClick()) if (mc.screen == null) openPanel(mc);
+        while (playKey.consumeClick()) if (mc.screen == null && mc.player != null) {
+            if (shotActive) { stop(); overlay(mc, "Stopped"); }
+            else { String err = Editor.play(false, false); overlay(mc, err != null ? err : "Playing " + Editor.summary()); }
+        }
+        while (recordKey.consumeClick()) if (mc.screen == null && mc.player != null) {
+            if (recordingShot || Recorder.on) { stop(); if (Recorder.on) Recorder.stop(); overlay(mc, "Recording stopped"); }
+            else { String err = Editor.play(true, false); overlay(mc, err != null ? err : "Recording " + Editor.summary()); }
+        }
+        while (timelineKey.consumeClick()) if (mc.screen == null) openTimeline(mc);
         while (keyKey.consumeClick()) if (mc.screen == null && mc.player != null && !Director.overrideActive()) {
             // set a key at the timeline playhead (or after the last key), then move the playhead on
             double at = Editor.playhead <= Editor.shot.duration() && !Editor.shot.keys.isEmpty() ? Editor.playhead : (Editor.shot.keys.isEmpty() ? 0 : Editor.shot.duration() + Editor.SPACING);
@@ -80,20 +99,21 @@ public final class Studio {
         }
         if (mc.player != null && !welcomedThisSession) {
             welcomedThisSession = true;
-            if (!Config.get().welcomed) {
+            if (Config.get().welcomeVersion < 2) {
                 Config.get().welcomed = true;
+                Config.get().welcomeVersion = 2;
                 Config.save();
                 welcome();
             }
         }
-        boolean showNow = Director.mode == Director.Mode.NONE || Director.scrubbing() || (previewInVideo && shotActive);
+        boolean showNow = Director.mode == Director.Mode.NONE || Director.scrubbing() || (previewInVideo && shotActive && recordingShot);
         if (preview && !Editor.shot.keys.isEmpty() && showNow && mc.level != null && tick % 4 == 0) drawPreview(mc);
     }
 
     // ---- 1. no pausing while a shot, recording, performance or benchmark is running
 
     static boolean busy() {
-        return Director.overrideActive() || Recorder.on || Performance.running || keepAwake;
+        return Director.overrideActive() || Recorder.on || Performance.running || keepAwake || Config.get().keepRunning;
     }
 
     static void keepRunningWhileBusy(Minecraft mc) {
@@ -103,7 +123,8 @@ public final class Studio {
                 mc.options.pauseOnLostFocus = false;
             }
             // a pause menu opened before the shot started would freeze the recording
-            if (mc.screen instanceof net.minecraft.client.gui.screens.PauseScreen) mc.setScreen(null);
+            // (only when the window is in the background, so Esc still opens the menu on purpose)
+            if (!mc.isWindowActive() && (Director.overrideActive() && !Director.scrubbing() || Recorder.on) && mc.screen instanceof net.minecraft.client.gui.screens.PauseScreen) mc.setScreen(null);
         } else if (savedPauseOnLostFocus != null) {
             mc.options.pauseOnLostFocus = savedPauseOnLostFocus;
             savedPauseOnLostFocus = null;
@@ -157,10 +178,23 @@ public final class Studio {
                 .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, dir.toAbsolutePath().toString())));
     }
 
+    /** A short quick-start guide in chat, shown once per major version. */
     static void welcome() {
-        say(Component.literal("Ready. Press ").append(Component.literal("J").withStyle(ChatFormatting.YELLOW))
-                .append(" to open the camera panel. Want an AI assistant to direct? ")
-                .append(copyButton("Copy setup command", SETUP_COMMAND)));
+        say(Component.literal("Campfire Director 2.0 is ready. Quick start:").withStyle(ChatFormatting.WHITE));
+        line("1.", Component.literal("Press ").append(key(panelKey)).append(" for the camera panel."));
+        line("2.", Component.literal("Fly around and press ").append(key(keyKey)).append(" to drop camera keys, or pick a template in the panel."));
+        line("3.", Component.literal("Press ").append(key(playKey)).append(" to play the shot, ").append(key(recordKey)).append(" to record it as an MP4."));
+        line("4.", Component.literal("Fine-tune zoom, tilt and timing in the timeline (").append(key(timelineKey)).append(")."));
+        line("AI:", Component.literal("let an assistant direct: ").append(copyButton("Copy setup command", SETUP_COMMAND)));
+    }
+
+    private static void line(String n, Component c) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) mc.gui.getChat().addMessage(Component.literal("  " + n + " ").withStyle(ChatFormatting.GOLD).append(c.copy().withStyle(ChatFormatting.GRAY)));
+    }
+
+    private static MutableComponent key(KeyMapping k) {
+        return Component.literal(keyName(k)).withStyle(ChatFormatting.YELLOW);
     }
 
     static String ffmpegHint() {
@@ -241,9 +275,14 @@ public final class Studio {
         }
     }
 
+    /** Removes the path preview (and other particles) so nothing hangs in front of the lens. */
+    static void clearParticles() {
+        ((dev.campfire.director.mixin.ParticleEngineAccess) Minecraft.getInstance().particleEngine).director$clearParticles();
+    }
+
     /** Called right before a shot starts playing. */
     static void beforeShot() {
-        if (!previewInVideo) ((dev.campfire.director.mixin.ParticleEngineAccess) Minecraft.getInstance().particleEngine).director$clearParticles();
+        if (!(previewInVideo && recordingShot)) clearParticles();
     }
 
     static void stop() {
@@ -260,7 +299,16 @@ public final class Studio {
     /** Cyan dust along the shot and a big white dot on each key; drawn at any distance. */
     static void drawPreview(Minecraft mc) {
         Shot s = Editor.shot;
-        for (Shot.Key k : s.keys) mc.level.addAlwaysVisibleParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1f, 1f, 1f), 4.0f), k.x, k.y, k.z, 0, 0, 0);
+        var cam = mc.gameRenderer.getMainCamera().getPosition();
+        // skip anything right in front of the lens (the camera sits on the path while you scrub the timeline)
+        java.util.function.BiPredicate<double[], Double> near = (p, r) -> {
+            double dx = p[0] - cam.x, dy = p[1] - cam.y, dz = p[2] - cam.z;
+            return dx * dx + dy * dy + dz * dz < r * r;
+        };
+        for (Shot.Key k : s.keys) {
+            if (near.test(new double[]{k.x, k.y, k.z}, 5.0)) continue;
+            mc.level.addAlwaysVisibleParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1f, 1f, 1f), 4.0f), k.x, k.y, k.z, 0, 0, 0);
+        }
         if (s.keys.size() < 2) return;
         double d = s.duration();
         int steps = Math.max(20, (int) (d * 12));
@@ -268,6 +316,7 @@ public final class Studio {
         s.smoothEnds = false; // sample evenly along the path, not along the eased timing
         for (int i = 0; i <= steps; i++) {
             double[] p = s.pose(d * i / steps);
+            if (near.test(p, 4.0)) continue;
             mc.level.addAlwaysVisibleParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.25f, 0.9f, 1f), 3.0f), p[0], p[1], p[2], 0, 0, 0);
         }
         s.smoothEnds = smooth;
