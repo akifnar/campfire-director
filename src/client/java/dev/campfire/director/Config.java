@@ -27,6 +27,8 @@ public final class Config {
     public int welcomeVersion = 0;
     /** Never show the pause menu when the window loses focus (panel: Settings > Run in background). */
     public boolean keepRunning = false;
+    /** The player's own "pause on lost focus" setting while keepRunning overrides it (restored when turned off). */
+    public Boolean ownPauseOnLostFocus = null;
 
     static Config INSTANCE;
 

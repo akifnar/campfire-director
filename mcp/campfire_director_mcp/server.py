@@ -254,7 +254,7 @@ def shot_keyframe(action: str, index: int = -1, at_seconds: float = -1, fov: flo
         if x is not None and y is not None and z is not None:
             parts = [num(x), num(y), num(z)]
             if yaw is not None or pitch is not None or at_seconds >= 0:
-                parts += [num(yaw if yaw is not None else 0), num(pitch if pitch is not None else 0)]
+                parts += [num(yaw) if yaw is not None else "_", num(pitch) if pitch is not None else "_"]
             if at_seconds >= 0:
                 parts.append(num(at_seconds))
             return ok(d("kf add " + " ".join(parts)))

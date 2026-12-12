@@ -355,7 +355,8 @@ public class DirectorClient implements ClientModInitializer {
                     case "add": {
                         need(a, 5, "kf add <x> <y> <z> [yaw] [pitch] [secs]");
                         double[] cam = Studio.camera(mc);
-                        double[] c = {d(a[2]), d(a[3]), d(a[4]), a.length > 5 ? d(a[5]) : cam[3], a.length > 6 ? d(a[6]) : cam[4]};
+                        // yaw/pitch may be '_' (or left out) to keep the camera's current direction
+                        double[] c = {d(a[2]), d(a[3]), d(a[4]), a.length > 5 && !a[5].equals("_") ? d(a[5]) : cam[3], a.length > 6 && !a[6].equals("_") ? d(a[6]) : cam[4]};
                         if (a.length > 7) Editor.setKeyAt(d(a[7]), c); else Editor.addKeyAtEnd(c);
                         return "OK key " + Editor.selected + " of " + Editor.shot.keys.size();
                     }

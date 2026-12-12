@@ -20,7 +20,9 @@ public class TimelineWidget extends AbstractWidget {
     }
 
     /** Visible span: the shot plus a little room after it for new keys. */
-    double span() { return Math.max(5, Editor.shot.duration() + Editor.SPACING); }
+    private double dragSpan = -1;
+
+    double span() { return dragSpan > 0 ? dragSpan : Math.max(5, Editor.shot.duration() + Editor.SPACING); }
 
     int toX(double t) { return getX() + 4 + (int) Math.round((getWidth() - 8) * t / span()); }
 
@@ -60,6 +62,7 @@ public class TimelineWidget extends AbstractWidget {
         if (k >= 0) {
             Editor.selected = k;
             draggingKey = true;
+            dragSpan = span(); // keep the scale fixed while dragging, or the last key runs away
             Editor.previewAt(Editor.shot.keys.get(k).t);
         } else {
             draggingKey = false;
@@ -82,6 +85,7 @@ public class TimelineWidget extends AbstractWidget {
     @Override
     public void onRelease(double mx, double my) {
         draggingKey = false;
+        dragSpan = -1;
     }
 
     @Override

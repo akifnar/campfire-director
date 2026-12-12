@@ -13,6 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class FovMixin {
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     private void director$fov(Camera camera, float partialTick, boolean useFovSetting, CallbackInfoReturnable<Double> cir) {
-        if (Director.overrideActive() && Director.fov > 0) cir.setReturnValue(Director.fov);
+        if (useFovSetting && Director.overrideActive() && Director.fov > 0) cir.setReturnValue(Director.fov); // the hand keeps its own fov
     }
 }

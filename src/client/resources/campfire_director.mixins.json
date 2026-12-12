@@ -9,7 +9,6 @@
     "MouseHandlerMixin",
     "ChatHideMixin",
     "ToastHideMixin",
-    "ParticleEngineAccess",
     "FovMixin"
   ],
   "injectors": {

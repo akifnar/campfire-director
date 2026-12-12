@@ -55,6 +55,7 @@ public final class Studio {
         playKey = bind("play", GLFW.GLFW_KEY_H);
         recordKey = bind("record", GLFW.GLFW_KEY_Y);
         timelineKey = bind("timeline", GLFW.GLFW_KEY_U);
+        PathRenderer.register();
         writeDiscoveryFile();
     }
 
@@ -76,13 +77,14 @@ public final class Studio {
             else { String err = Editor.play(false, false); overlay(mc, err != null ? err : "Playing " + Editor.summary()); }
         }
         while (recordKey.consumeClick()) if (mc.screen == null && mc.player != null) {
-            if (recordingShot || Recorder.on) { stop(); if (Recorder.on) Recorder.stop(); overlay(mc, "Recording stopped"); }
+            if (recordingShot) { stop(); overlay(mc, "Recording stopped"); }
+            else if (Recorder.on) { Recorder.stop(); overlay(mc, "Recording stopped"); }
             else { String err = Editor.play(true, false); overlay(mc, err != null ? err : "Recording " + Editor.summary()); }
         }
         while (timelineKey.consumeClick()) if (mc.screen == null) openTimeline(mc);
         while (keyKey.consumeClick()) if (mc.screen == null && mc.player != null && !Director.overrideActive()) {
             // set a key at the timeline playhead (or after the last key), then move the playhead on
-            double at = Editor.playhead <= Editor.shot.duration() && !Editor.shot.keys.isEmpty() ? Editor.playhead : (Editor.shot.keys.isEmpty() ? 0 : Editor.shot.duration() + Editor.SPACING);
+            double at = Editor.shot.keys.isEmpty() ? 0 : Editor.playhead;
             Editor.setKeyAt(at, camera(mc));
             Editor.playhead = Editor.shot.duration() + Editor.SPACING;
             mc.gui.setOverlayMessage(Component.literal(String.format(Locale.ROOT, "Key %d set at %.1f s (%s)", Editor.selected + 1, at, Editor.summary())), false);
@@ -106,29 +108,41 @@ public final class Studio {
                 welcome();
             }
         }
-        boolean showNow = Director.mode == Director.Mode.NONE || Director.scrubbing() || (previewInVideo && shotActive && recordingShot);
-        if (preview && !Editor.shot.keys.isEmpty() && showNow && mc.level != null && tick % 4 == 0) drawPreview(mc);
     }
 
     // ---- 1. no pausing while a shot, recording, performance or benchmark is running
 
     static boolean busy() {
-        return Director.overrideActive() || Recorder.on || Performance.running || keepAwake || Config.get().keepRunning;
+        return Director.overrideActive() || Recorder.on || Performance.running || keepAwake;
     }
 
+    static boolean wasFilming = false;
+
     static void keepRunningWhileBusy(Minecraft mc) {
+        Config cfg = Config.get();
+        // Settings > Run in background: remember the player's own choice in the config, so it survives restarts
+        if (cfg.keepRunning) {
+            if (cfg.ownPauseOnLostFocus == null) { cfg.ownPauseOnLostFocus = savedPauseOnLostFocus != null ? savedPauseOnLostFocus : mc.options.pauseOnLostFocus; Config.save(); }
+            mc.options.pauseOnLostFocus = false;
+        } else if (cfg.ownPauseOnLostFocus != null && savedPauseOnLostFocus == null) {
+            mc.options.pauseOnLostFocus = cfg.ownPauseOnLostFocus;
+            cfg.ownPauseOnLostFocus = null;
+            Config.save();
+        }
         if (busy()) {
             if (savedPauseOnLostFocus == null) {
-                savedPauseOnLostFocus = mc.options.pauseOnLostFocus;
+                savedPauseOnLostFocus = cfg.ownPauseOnLostFocus != null ? cfg.ownPauseOnLostFocus : mc.options.pauseOnLostFocus;
                 mc.options.pauseOnLostFocus = false;
             }
-            // a pause menu opened before the shot started would freeze the recording
-            // (only when the window is in the background, so Esc still opens the menu on purpose)
-            if (!mc.isWindowActive() && (Director.overrideActive() && !Director.scrubbing() || Recorder.on) && mc.screen instanceof net.minecraft.client.gui.screens.PauseScreen) mc.setScreen(null);
         } else if (savedPauseOnLostFocus != null) {
-            mc.options.pauseOnLostFocus = savedPauseOnLostFocus;
+            mc.options.pauseOnLostFocus = cfg.keepRunning ? false : savedPauseOnLostFocus;
             savedPauseOnLostFocus = null;
         }
+        // a pause menu that is open when filming starts (or that the OS opened in the background) would freeze
+        // the shot; a menu opened on purpose with Esc during a focused shot is left alone
+        boolean filming = Director.overrideActive() && !Director.scrubbing() || Recorder.on;
+        if (filming && mc.screen instanceof net.minecraft.client.gui.screens.PauseScreen && (!wasFilming || !mc.isWindowActive())) mc.setScreen(null);
+        wasFilming = filming;
     }
 
     // ---- 2. discovery file, so the MCP server finds the running game without MC_GAME_DIR
@@ -275,14 +289,8 @@ public final class Studio {
         }
     }
 
-    /** Removes the path preview (and other particles) so nothing hangs in front of the lens. */
-    static void clearParticles() {
-        ((dev.campfire.director.mixin.ParticleEngineAccess) Minecraft.getInstance().particleEngine).director$clearParticles();
-    }
-
     /** Called right before a shot starts playing. */
     static void beforeShot() {
-        if (!(previewInVideo && recordingShot)) clearParticles();
     }
 
     static void stop() {
@@ -296,30 +304,23 @@ public final class Studio {
 
     static void openTimeline(Minecraft mc) { mc.setScreen(new TimelineScreen()); }
 
-    /** Cyan dust along the shot and a big white dot on each key; drawn at any distance. */
-    static void drawPreview(Minecraft mc) {
-        Shot s = Editor.shot;
-        var cam = mc.gameRenderer.getMainCamera().getPosition();
-        // skip anything right in front of the lens (the camera sits on the path while you scrub the timeline)
-        java.util.function.BiPredicate<double[], Double> near = (p, r) -> {
-            double dx = p[0] - cam.x, dy = p[1] - cam.y, dz = p[2] - cam.z;
-            return dx * dx + dy * dy + dz * dz < r * r;
-        };
-        for (Shot.Key k : s.keys) {
-            if (near.test(new double[]{k.x, k.y, k.z}, 5.0)) continue;
-            mc.level.addAlwaysVisibleParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1f, 1f, 1f), 4.0f), k.x, k.y, k.z, 0, 0, 0);
-        }
-        if (s.keys.size() < 2) return;
+    /** Whether the path line should be drawn this frame (never during playback unless filming it on purpose). */
+    static boolean pathVisibleNow() {
+        if (!preview) return false;
+        if (Director.mode == Director.Mode.NONE || Director.scrubbing()) return true;
+        return previewInVideo && shotActive && recordingShot;
+    }
+
+    /** Points along the shot, evenly spaced in time (ignoring ease-in/out), for drawing the path. */
+    static double[][] samplePath(Shot s) {
         double d = s.duration();
-        int steps = Math.max(20, (int) (d * 12));
+        int steps = Math.max(24, (int) (d * 16));
         boolean smooth = s.smoothEnds;
-        s.smoothEnds = false; // sample evenly along the path, not along the eased timing
-        for (int i = 0; i <= steps; i++) {
-            double[] p = s.pose(d * i / steps);
-            if (near.test(p, 4.0)) continue;
-            mc.level.addAlwaysVisibleParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.25f, 0.9f, 1f), 3.0f), p[0], p[1], p[2], 0, 0, 0);
-        }
+        s.smoothEnds = false;
+        double[][] out = new double[steps + 1][];
+        for (int i = 0; i <= steps; i++) out[i] = s.pose(d * i / steps);
         s.smoothEnds = smooth;
+        return out;
     }
 
     static void openFolder(Path dir) {

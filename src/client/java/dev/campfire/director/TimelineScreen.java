@@ -9,15 +9,17 @@ import net.minecraft.network.chat.Component;
 import java.util.Locale;
 
 /**
- * The timeline editor. Most of the screen stays free to see the shot: a slim bar at the bottom holds the
- * time track and one row of controls; "More" opens shot settings and a coordinates field.
+ * A simple timeline in the spirit of Replay Mod: one slim strip at the bottom with a few icon buttons and a
+ * time ruler. Selecting a key opens a small card above its marker with zoom, tilt, speed and coordinates.
+ * Shot-wide settings (look at, shake, saving) live in the panel's Shot tab.
  */
 public class TimelineScreen extends Screen {
-    static final int ROW_H = 18, GAP = 3, MARGIN = 8, TRACK_H = 14;
-    static boolean expanded = false;
+    static final int STRIP_H = 34, BTN = 18, M = 6;
     private int lastSelected = Integer.MIN_VALUE;
-    private int barTop;
+    private int stripTop;
+    private TimelineWidget track;
     private EditBox coords;
+    private int cardX, cardY, cardW, cardH;
 
     public TimelineScreen() {
         super(Component.literal("Timeline"));
@@ -26,111 +28,59 @@ public class TimelineScreen extends Screen {
     @Override
     protected void init() {
         Minecraft mc = Minecraft.getInstance();
-        int full = width - 2 * MARGIN;
-        int y = height - MARGIN - TRACK_H;
-        addRenderableWidget(new TimelineWidget(MARGIN, y, full, TRACK_H, this::changed));
-
-        // main row: transport | selected key | add + more
-        y -= ROW_H + GAP + 1;
-        int x = MARGIN, s = 22;
-        addRenderableWidget(new Flat.Button(x, y, s, ROW_H, () -> "|◀", b -> jump(-1), false)); x += s + 1;
-        addRenderableWidget(new Flat.Button(x, y, s + 8, ROW_H, () -> Studio.shotActive ? "■" : "▶", b -> { if (Studio.shotActive) Studio.stop(); else play(false); }, false)); x += s + 9;
-        addRenderableWidget(new Flat.Button(x, y, s + 8, ROW_H, () -> Studio.recordingShot ? "■" : "●", b -> { if (Studio.recordingShot) Studio.stop(); else play(true); }, true)); x += s + 9;
-        addRenderableWidget(new Flat.Button(x, y, s, ROW_H, () -> "▶|", b -> jump(1), false)); x += s + GAP + 6;
-
-        int rightW = 46 + 1 + 52;
-        int keyW = full - (x - MARGIN) - rightW - GAP - 6;
-        Shot.Key k = Editor.selectedKey();
-        if (k != null) {
-            int w3 = (keyW - 2 * GAP) / 3;
-            addRenderableWidget(new Flat.Slider(x, y, w3, ROW_H, 0, 130, 1, () -> k.fov, v -> { k.fov = v < 10 ? 0 : v; Editor.previewAt(k.t); },
-                    v -> v < 10 ? "Zoom: normal" : String.format(Locale.ROOT, "Zoom %.0f°", v))); x += w3 + GAP;
-            addRenderableWidget(new Flat.Slider(x, y, w3, ROW_H, -60, 60, 1, () -> k.roll, v -> { k.roll = Math.abs(v) < 2 ? 0 : v; Editor.previewAt(k.t); },
-                    v -> String.format(Locale.ROOT, "Tilt %.0f°", v))); x += w3 + GAP;
-            addRenderableWidget(new Flat.Button(x, y, keyW - 2 * (w3 + GAP), ROW_H, () -> Editor.easeLabel(k.ease), b -> Editor.cycleEase(), false));
-        }
-        x = MARGIN + full - rightW;
-        addRenderableWidget(new Flat.Button(x, y, 46, ROW_H, () -> "+ Key", b -> {
+        stripTop = height - STRIP_H;
+        int by = stripTop + (STRIP_H - BTN) / 2 + 3, x = M;
+        addRenderableWidget(new Flat.Button(x, by, BTN, BTN, () -> Studio.shotActive && !Studio.recordingShot ? "■" : "▶",
+                b -> { if (Studio.shotActive) Studio.stop(); else play(false); }, false)); x += BTN + 2;
+        addRenderableWidget(new Flat.Button(x, by, BTN, BTN, () -> Studio.recordingShot ? "■" : "●",
+                b -> { if (Studio.recordingShot) Studio.stop(); else play(true); }, true)); x += BTN + 6;
+        addRenderableWidget(new Flat.Button(x, by, BTN, BTN, () -> "+", b -> {
             Editor.stopPreview();
             Studio.say(Component.literal(String.format(Locale.ROOT, "Fly to the spot and press %s to set a key at %.1f s.", Studio.keyName(Studio.keyKey), Editor.playhead)));
             onClose();
-        }, false)); x += 47;
-        addRenderableWidget(new Flat.Button(x, y, 52, ROW_H, () -> expanded ? "Less ▾" : "More ▴", b -> { expanded = !expanded; rebuildWidgets(); }, false)
-                .selectedWhen(() -> expanded));
+        }, false)); x += BTN + 2;
+        addRenderableWidget(new Flat.Button(x, by, BTN, BTN, () -> "✕", b -> { Editor.removeSelected(); rebuildWidgets(); }, false)); x += BTN + 8;
+        track = addRenderableWidget(new TimelineWidget(x, stripTop + 14, width - x - M, STRIP_H - 18, this::changed));
 
-        if (expanded) {
-            // coordinates: edit the selected key, or add a key at the playhead
-            y -= ROW_H + GAP;
-            int bw = 70;
-            coords = new EditBox(font, MARGIN + 1, y + 1, full - 2 * (bw + GAP) - 2, ROW_H - 2, Component.literal("Coordinates"));
+        // the selected key's card, floating above its marker
+        Shot.Key k = Editor.selectedKey();
+        coords = null;
+        if (k != null) {
+            cardW = Math.min(300, width - 2 * M);
+            cardH = 2 * BTN + 3 * 4 + 10;
+            cardX = Math.max(M, Math.min(width - M - cardW, track.toX(k.t) - cardW / 2));
+            cardY = stripTop - cardH - 6;
+            int x0 = cardX + 6, y0 = cardY + 14, w3 = (cardW - 12 - 2 * 3) / 3;
+            addRenderableWidget(new Flat.Slider(x0, y0, w3, BTN, 0, 130, 1, () -> k.fov, v -> { k.fov = v < 10 ? 0 : v; Editor.previewAt(k.t); },
+                    v -> v < 10 ? "Zoom: normal" : String.format(Locale.ROOT, "Zoom %.0f°", v)));
+            addRenderableWidget(new Flat.Slider(x0 + w3 + 3, y0, w3, BTN, -60, 60, 1, () -> k.roll, v -> { k.roll = Math.abs(v) < 2 ? 0 : v; Editor.previewAt(k.t); },
+                    v -> String.format(Locale.ROOT, "Tilt %.0f°", v)));
+            addRenderableWidget(new Flat.Button(x0 + 2 * (w3 + 3), y0, cardW - 12 - 2 * (w3 + 3), BTN, () -> Editor.easeLabel(k.ease), b -> Editor.cycleEase(), false));
+            int y1 = y0 + BTN + 4, applyW = 50;
+            coords = new EditBox(font, x0 + 1, y1 + 1, cardW - 12 - applyW - 5, BTN - 2, Component.literal("Coordinates"));
             coords.setMaxLength(120);
-            coords.setHint(Component.literal("x y z [yaw pitch]  e.g. 120 80 -40 90 15"));
-            if (k != null) coords.setValue(String.format(Locale.ROOT, "%.1f %.1f %.1f %.1f %.1f", k.x, k.y, k.z, k.yaw, k.pitch));
+            coords.setHint(Component.literal("x y z [yaw pitch]"));
+            coords.setValue(String.format(Locale.ROOT, "%.1f %.1f %.1f %.1f %.1f", k.x, k.y, k.z, k.yaw, k.pitch));
             addRenderableWidget(coords);
-            x = MARGIN + full - 2 * bw - GAP;
-            addRenderableWidget(new Flat.Button(x, y, bw, ROW_H, () -> Editor.selectedKey() != null ? "Apply to key" : "Add at playhead", b -> applyCoords(), false));
-            addRenderableWidget(new Flat.Button(x + bw + GAP, y, bw, ROW_H, () -> "Delete key", b -> { Editor.removeSelected(); rebuildWidgets(); }, false));
-
-            // shot settings
-            y -= ROW_H + GAP;
-            int sw = (full - 4 * GAP) / 5;
-            x = MARGIN;
-            addRenderableWidget(new Flat.Button(x, y, sw, ROW_H, () -> "Look: " + StudioScreen.lookLabel(), b -> { Editor.stopPreview(); StudioScreen.cycleLook(mc); }, false)); x += sw + GAP;
-            addRenderableWidget(new Flat.Slider(x, y, sw, ROW_H, 0, 1, 0.05, () -> Editor.shot.shake, v -> Editor.shot.shake = v,
-                    v -> v < 0.01 ? "Shake: off" : String.format(Locale.ROOT, "Shake %.0f%%", v * 100))); x += sw + GAP;
-            addRenderableWidget(new Flat.Button(x, y, sw, ROW_H, () -> "Ease ends: " + (Editor.shot.smoothEnds ? "on" : "off"), b -> Editor.shot.smoothEnds = !Editor.shot.smoothEnds, false)); x += sw + GAP;
-            addRenderableWidget(new Flat.Button(x, y, sw, ROW_H, () -> "Save shot", b -> save(), false)); x += sw + GAP;
-            addRenderableWidget(new Flat.Button(x, y, full - (x - MARGIN), ROW_H, () -> "◀ Panel", b -> { Editor.stopPreview(); Studio.openPanel(mc); }, false));
-        } else {
-            coords = null;
+            addRenderableWidget(new Flat.Button(cardX + cardW - 6 - applyW, y1, applyW, BTN, () -> "Apply", b -> applyCoords(), false));
         }
-        barTop = y - 14;
         lastSelected = Editor.selected;
     }
 
-    /** "x y z [yaw pitch]": updates the selected key, or adds one at the playhead. */
+    /** "x y z [yaw pitch]" for the selected key. */
     private void applyCoords() {
-        if (coords == null) return;
+        Shot.Key k = Editor.selectedKey();
+        if (coords == null || k == null) return;
         String[] p = coords.getValue().trim().split("[\\s,]+");
         try {
             if (p.length != 3 && p.length != 5) throw new NumberFormatException();
-            double[] c = new double[5];
-            for (int i = 0; i < p.length; i++) c[i] = Double.parseDouble(p[i]);
-            Shot.Key k = Editor.selectedKey();
-            if (p.length == 3) { c[3] = k != null ? k.yaw : Studio.camera(Minecraft.getInstance())[3]; c[4] = k != null ? k.pitch : Studio.camera(Minecraft.getInstance())[4]; }
-            if (k != null) {
-                k.x = c[0]; k.y = c[1]; k.z = c[2]; k.yaw = c[3]; k.pitch = c[4];
-                Editor.shot.normalize();
-            } else {
-                Editor.setKeyAt(Editor.playhead, c);
-            }
-            Editor.previewAt(Editor.selectedKey() != null ? Editor.selectedKey().t : Editor.playhead);
-            rebuildWidgets();
+            k.x = Double.parseDouble(p[0]); k.y = Double.parseDouble(p[1]); k.z = Double.parseDouble(p[2]);
+            if (p.length == 5) { k.yaw = Double.parseDouble(p[3]); k.pitch = Double.parseDouble(p[4]); }
+            Editor.shot.normalize();
+            Editor.previewAt(k.t);
         } catch (NumberFormatException e) {
             Studio.say(Component.literal("Type 3 or 5 numbers: x y z, or x y z yaw pitch."));
         }
-    }
-
-    private void save() {
-        try {
-            if (Editor.shot.name == null || Editor.shot.name.equals("shot")) Editor.shot.name = "shot-" + System.currentTimeMillis() / 1000;
-            Editor.shot.save();
-            Studio.say(Component.literal("Saved as director/shots/" + Editor.shot.name + ".json"));
-        } catch (Exception e) { Studio.say(Component.literal("Save failed: " + e.getMessage())); }
-    }
-
-    private void jump(int dir) {
-        var keys = Editor.shot.keys;
-        if (keys.isEmpty()) return;
-        int i = Editor.selected;
-        if (i < 0) {
-            i = 0;
-            for (int j = 0; j < keys.size(); j++) if (keys.get(j).t <= Editor.playhead) i = j;
-            if (dir > 0 && keys.get(i).t <= Editor.playhead && i < keys.size() - 1) i++;
-        } else i = Math.max(0, Math.min(keys.size() - 1, i + dir));
-        Editor.selected = i;
-        Editor.previewAt(keys.get(i).t);
-        changed();
     }
 
     private void play(boolean record) {
@@ -138,7 +88,7 @@ public class TimelineScreen extends Screen {
         if (err != null) Studio.say(Component.literal(err));
     }
 
-    /** Rebuilds the key controls when the selection changed (keeps a half-typed coordinate). */
+    /** Rebuilds when the selection changed (keeps a half-typed coordinate). */
     private void changed() {
         if (Editor.selected != lastSelected && (coords == null || !coords.isFocused())) rebuildWidgets();
     }
@@ -148,20 +98,33 @@ public class TimelineScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
-        // keep the world sharp: only the slim bar at the bottom is darkened
-        Flat.fill(g, 0, barTop, width, height, 0xB80C0C10);
-        Flat.fill(g, 0, barTop, width, barTop + 1, 0x30FFFFFF);
+        // only the strip (and the key card) are darkened; the world stays sharp
+        Flat.fill(g, 0, stripTop, width, height, 0xC80C0C10);
+        Flat.fill(g, 0, stripTop, width, stripTop + 1, 0x30FFFFFF);
+        if (Editor.selectedKey() != null) {
+            Flat.fill(g, cardX, cardY, cardX + cardW, cardY + cardH, 0xD8101014);
+            Flat.fill(g, cardX, cardY, cardX + cardW, cardY + 1, Flat.ACCENT);
+            int mxk = track.toX(Editor.selectedKey().t);
+            Flat.fill(g, mxk - 1, cardY + cardH, mxk + 1, stripTop + 14, 0x80FFB347); // stem down to the marker
+        }
     }
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
         super.render(g, mx, my, pt);
-        Flat.text(g, "Timeline", MARGIN, barTop + 4, Flat.ACCENT);
+        // ruler labels above the track: one per second, thinned out when it gets crowded
+        double span = track.span();
+        int step = span <= 12 ? 1 : span <= 30 ? 2 : span <= 60 ? 5 : 10;
+        int rightEdge = width - M - 40; // leave room for the time readout
+        for (int s = 0; s <= (int) span; s += step) if (track.toX(s) < rightEdge) Flat.text(g, s + "s", track.toX(s) - (s == 0 ? 0 : Flat.width(s + "s") / 2), stripTop + 4, Flat.TEXT_DIM);
+        String right = String.format(Locale.ROOT, "%.1f s", Editor.playhead);
+        Flat.text(g, right, width - M - Flat.width(right), stripTop + 4, Flat.TEXT);
         Shot.Key k = Editor.selectedKey();
-        String mid = k != null ? String.format(Locale.ROOT, "Key %d · %.1f s", Editor.selected + 1, k.t) : "Click the track to preview · click a key to edit it";
-        Flat.text(g, mid, MARGIN + Flat.width("Timeline") + 10, barTop + 4, Flat.TEXT_DIM);
-        String right = String.format(Locale.ROOT, "%s   %.1f s", Editor.summary(), Editor.playhead);
-        Flat.text(g, right, width - MARGIN - Flat.width(right), barTop + 4, Flat.TEXT_DIM);
+        if (k != null) Flat.text(g, String.format(Locale.ROOT, "Key %d · %.1f s", Editor.selected + 1, k.t), cardX + 6, cardY + 4, Flat.ACCENT);
+        else if (Editor.shot.keys.isEmpty()) {
+            String hint = "No keys yet: press " + Studio.keyName(Studio.keyKey) + " in the world to add one, or use a template in the panel (" + Studio.keyName(Studio.panelKey) + ").";
+            Flat.text(g, hint, (width - Flat.width(hint)) / 2, stripTop - 14, Flat.TEXT);
+        }
     }
 
     @Override

@@ -117,14 +117,20 @@ public final class Editor {
     static String play(boolean record, boolean fromPlayhead) {
         if (shot.keys.size() < 2) return "Add at least two keys first.";
         Shot s = shot.copy();
-        double start = fromPlayhead ? Math.min(playhead, s.duration() - 0.05) : 0;
+        s.normalize();
+        double d = s.duration();
+        // from the playhead, unless it sits at (or past) the end: then play the whole shot
+        double start = fromPlayhead && playhead < d - 0.05 ? playhead : 0;
         if (start > 0) {
-            // trim the shot so it starts at the playhead
+            // trim the shot so it starts exactly where the preview shows it (same eased time)
             double[] p = s.pose(start);
+            double u = start / d;
+            double cut = s.smoothEnds ? d * (u * u * (3 - 2 * u)) : start;
             Shot.Key first = new Shot.Key(0, p[0], p[1], p[2], p[3], p[4]);
             first.roll = p[5]; first.fov = p[6];
-            s.keys.removeIf(k -> k.t <= start);
-            for (Shot.Key k : s.keys) k.t -= start;
+            for (Shot.Key k : s.keys) if (k.t <= cut) first.ease = k.ease; // keep the ease of the segment we start in
+            s.keys.removeIf(k -> k.t <= cut);
+            for (Shot.Key k : s.keys) k.t -= cut;
             s.keys.add(0, first);
             s.smoothEnds = false;
         }
@@ -140,10 +146,10 @@ public final class Editor {
 
     /** Shows the camera at the playhead without playing (timeline scrubbing). */
     static void previewAt(double t) {
-        playhead = Math.max(0, Math.min(t, shot.duration()));
+        if (Studio.shotActive) return; // a shot is playing or recording: don't freeze it
+        playhead = Math.max(0, Math.min(t, shot.duration() + SPACING));
         if (shot.keys.isEmpty()) return;
-        Studio.clearParticles(); // the camera jumps: old preview dots would sit right in front of it
-        Director.scrubShot(shot, playhead);
+        Director.scrubShot(shot, Math.min(playhead, shot.duration()));
     }
 
     static void stopPreview() {

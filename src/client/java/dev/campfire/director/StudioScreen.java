@@ -55,65 +55,75 @@ public class StudioScreen extends Screen {
                 row("Keys", "Fly somewhere and add a key where the camera should be. Tip: in the world, K sets a key at the timeline playhead.",
                         new Flat.Button(cx, y, cw / 2 - 1, 20, () -> "+ Add here", b -> { Editor.addKeyAtEnd(Studio.camera(mc)); message = null; }, false), y);
                 addRenderableWidget(new Flat.Button(cx + cw / 2 + 1, y, cw / 2 - 1, 20, () -> "Undo", b -> Editor.removeLast(), false));
-                y += 24;
+                y += 22;
                 row("Length", "Stretches or squeezes the whole shot. Also the length of new templates.",
                         new Flat.Slider(cx, y, cw, 20, 2, 60, 1, () -> Editor.shot.keys.size() >= 2 ? Editor.shot.duration() : Studio.length, v -> { Studio.length = v; Editor.setLength(v); }, v -> String.format(Locale.ROOT, "%.0f s", v)), y);
-                y += 24;
+                y += 22;
                 row("Look at", "Keep the camera pointed at something while it moves: the block you are looking at now, or you.",
                         new Flat.Button(cx, y, cw, 20, StudioScreen::lookLabel, b -> cycleLook(mc), false), y);
-                y += 24;
+                y += 22;
                 row("Handheld shake", "A gentle wobble, like a camera held by hand.",
                         new Flat.Slider(cx, y, cw, 20, 0, 1, 0.05, () -> Editor.shot.shake, v -> Editor.shot.shake = v, v -> v < 0.01 ? "Off" : String.format(Locale.ROOT, "%.0f%%", v * 100)), y);
-                y += 24;
+                y += 22;
                 row("Ease in and out", "Start and stop gently instead of at full speed.",
                         new Flat.Toggle(cx, y, cw, 20, () -> Editor.shot.smoothEnds, () -> Editor.shot.smoothEnds = !Editor.shot.smoothEnds, "On", "Off"), y);
-                y += 24;
+                y += 22;
+                row("Saved shots", "Save this shot to director/shots, or load the next saved one.",
+                        new Flat.Button(cx, y, cw / 2 - 1, 20, () -> "Save", b -> saveShot(), false), y);
+                addRenderableWidget(new Flat.Button(cx + cw / 2 + 1, y, cw / 2 - 1, 20, () -> "Load ▸", b -> loadNext(), false));
+                y += 22;
                 row("Clear shot", "Removes every key and starts over.",
                         new Flat.Button(cx, y, cw, 20, () -> "Clear", b -> Editor.clear(), false), y);
             }
             case 1 -> {
                 row("Size", "How far the camera stays from the subject: 1 for a player or a house, 3 for a big build.",
                         new Flat.Slider(cx, y, cw, 20, 0.5, 4, 0.25, () -> templateScale, v -> templateScale = v, v -> String.format(Locale.ROOT, "%.2fx", v)), y);
-                y += 24;
-                for (String name : Templates.NAMES) {
-                    row(Templates.label(name), Templates.describe(name) + ". Frames the block you look at, or you when you look at the sky.",
-                            new Flat.Button(cx, y, cw, 20, () -> "Use", b -> useTemplate(mc, name), false), y);
-                    y += 22;
+                y += 22;
+                // a compact two-column grid, so the panel fits on small screens
+                int gw = (contentW - 4) / 2;
+                for (int i = 0; i < Templates.NAMES.size(); i++) {
+                    String name = Templates.NAMES.get(i);
+                    int gx = contentX + (i % 2) * (gw + 4);
+                    row("", Templates.label(name) + ": " + Templates.describe(name) + ". Frames the block you look at, or you when you look at the sky.",
+                            new Flat.Button(gx, y, gw, 20, () -> Templates.label(name), b -> useTemplate(mc, name), false), y);
+                    if (i % 2 == 1) y += 23;
                 }
+                if (Templates.NAMES.size() % 2 == 1) y += 23;
+                y -= 22;
             }
             case 2 -> {
-                row("Path preview", "Draws the camera path in the world as a cyan line with white dots.",
+                row("Path preview", "Draws the camera path in the world as a line, with a small box on every key.",
                         new Flat.Toggle(cx, y, cw, 20, () -> Studio.preview, () -> Studio.preview = !Studio.preview, "Shown", "Hidden"), y);
-                y += 24;
-                row("Path in video", "Keep the cyan line visible in recordings. Usually you want this off.",
+                y += 22;
+                row("Path in video", "Keep the path line visible in recordings. Usually you want this off.",
                         new Flat.Toggle(cx, y, cw, 20, () -> Studio.previewInVideo, () -> Studio.previewInVideo = !Studio.previewInVideo, "Shown", "Hidden"), y);
-                y += 24;
+                y += 22;
                 row("HUD", "Hide the hotbar and crosshair for clean footage.",
                         new Flat.Toggle(cx, y, cw, 20, () -> !mc.options.hideGui, () -> mc.options.hideGui = !mc.options.hideGui, "Shown", "Hidden"), y);
-                y += 24;
+                y += 22;
                 row("Recordings", "MP4 files are saved in your instance's director/recordings folder.",
                         new Flat.Button(cx, y, cw, 20, () -> "Open folder", b -> Studio.openFolder(Config.workDir().resolve("recordings")), false), y);
-                y += 24;
+                y += 22;
                 row("Camera", "Stops a running shot and gives the camera back to you.",
                         new Flat.Button(cx, y, cw, 20, () -> "Stop", b -> Studio.stop(), false), y);
             }
             default -> {
                 row("Run in background", "Keep the game running (no pause menu) when you click into another window. Shots and recordings always keep running.",
                         new Flat.Toggle(cx, y, cw, 20, () -> Config.get().keepRunning, () -> { Config.get().keepRunning = !Config.get().keepRunning; Config.save(); }, "On", "Off"), y);
-                y += 24;
+                y += 22;
                 row("AI assistant", "Copies the one-line setup for Claude Code. The README covers Claude Desktop, Gemini CLI and Cursor.",
                         new Flat.Button(cx, y, cw, 20, () -> message != null && message.startsWith("Copied") ? "Copied!" : "Copy setup command", b -> {
                             mc.keyboardHandler.setClipboard(Studio.SETUP_COMMAND);
                             message = "Copied. Paste it in a terminal.";
                         }, false), y);
-                y += 24;
+                y += 22;
                 row("Hotkeys", "J panel, K set key, H play/stop, Y record/stop, U timeline. Change them in Controls.",
                         new Flat.Button(cx, y, cw, 20, () -> "Controls…", b -> mc.setScreen(new net.minecraft.client.gui.screens.options.controls.KeyBindsScreen(this, mc.options)), false), y);
             }
         }
 
         // room for two lines of help text, then the footer
-        footerY = Math.max(y + 24, top + 120) + 26;
+        footerY = Math.min(height - 30, Math.max(y + 22, top + 110) + 24);
         addRenderableWidget(new Flat.Button(sideX + 6, footerY, side - 12, 22, () -> "Done", b -> onClose(), false));
         int fw = (contentW - 8) / 3;
         addRenderableWidget(new Flat.Button(contentX, footerY, fw, 22, () -> "▶ Play", b -> start(false), false));
@@ -124,6 +134,26 @@ public class StudioScreen extends Screen {
     private void row(String label, String desc, AbstractWidget w, int y) {
         rows.add(new Row(label, desc, w, y));
         addRenderableWidget(w);
+    }
+
+    private void saveShot() {
+        try {
+            if (Editor.shot.name == null || Editor.shot.name.equals("shot")) Editor.shot.name = "shot-" + System.currentTimeMillis() / 1000;
+            Editor.shot.save();
+            message = "Saved as " + Editor.shot.name + ".";
+        } catch (Exception e) { message = "Save failed: " + e.getMessage(); }
+    }
+
+    private void loadNext() {
+        var names = Shot.list();
+        if (names.isEmpty()) { message = "No saved shots yet."; return; }
+        int i = names.indexOf(Editor.shot.name);
+        String next = names.get((i + 1) % names.size());
+        try {
+            Editor.shot = Shot.load(next);
+            Editor.selected = -1;
+            message = "Loaded " + next + " (" + Editor.summary() + ").";
+        } catch (Exception e) { message = "Load failed: " + e.getMessage(); }
     }
 
     private void useTemplate(Minecraft mc, String name) {
@@ -171,7 +201,7 @@ public class StudioScreen extends Screen {
         Flat.text(g, summary, contentX + contentW - Flat.width(summary), top - 18, Flat.TEXT_DIM);
         String hover = message;
         for (Row r : rows) {
-            Flat.text(g, r.label(), contentX, r.y() + 6, r.widget().isHoveredOrFocused() ? Flat.TEXT : Flat.TEXT_DIM);
+            if (!r.label().isEmpty()) Flat.text(g, r.label(), contentX, r.y() + 6, r.widget().isHoveredOrFocused() ? Flat.TEXT : Flat.TEXT_DIM);
             if (r.widget().isHovered()) hover = r.desc();
         }
         if (hover != null) {
