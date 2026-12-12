@@ -31,18 +31,32 @@ Modrinth and CurseForge pick the right file for your version automatically. On G
 
 ## Quick start
 
-1. **Install the mod.** Put the jar in your `mods` folder next to Fabric API and start Minecraft.
-2. **Press `J` in a world.** Fly to a spot, press **Add point here**, fly to the next spot, add another, then press **Play and record**. Done: an MP4 lands in `<instance>/director/recordings`.
-3. **Optional: let your AI direct.** Run `pipx install "git+https://github.com/akifnar/campfire-director#subdirectory=mcp"`, then `claude mcp add minecraft -- campfire-director-mcp`. No paths to configure: the server finds the running game by itself. The panel has a button that copies this command for you.
+1. **Install the mod.** Put the jar in your `mods` folder next to Fabric API and start Minecraft. A short guide appears in chat the first time.
+2. **Press `J` in a world.** Pick a template (Drone reveal, Dolly zoom, Orbit, …) or fly around and press `K` to drop camera keys.
+3. **Press `H` to play, `Y` to record.** The MP4 lands in `<instance>/director/recordings`.
+4. **Optional: let your AI direct.** Run `pipx install "git+https://github.com/akifnar/campfire-director#subdirectory=mcp"`, then `claude mcp add minecraft -- campfire-director-mcp`. No paths to configure; the panel has a button that copies this for you.
 
-## The camera panel
+## New in 2.0
 
-<p align="center"><img src="art/panel-demo.webp" alt="The J panel: add points, see the path drawn in the world, then play and record the shot" width="100%"></p>
+<p align="center"><img src="art/preview-2.0.webp" alt="The J panel with tabs, the slim timeline with a key card, and a drone reveal over a village" width="100%"></p>
 
-- **Points:** Add, undo or clear keyframes. The path is drawn in the world as a cyan line with white dots, so you can see the shot before you take it. It stays out of your recordings unless you switch **Path in video** on.
-- **Shots:** Play the path, orbit around yourself, and record either one. Recording stops by itself when the move ends.
-- **Handy:** Shot-length slider, a HUD toggle, and buttons to open the recordings folder or copy the AI setup command.
-- **No surprises:** The game keeps running while a shot or recording is in progress, even if you click into another window.
+- **Cinematic keys:** every key has its own time, zoom (field of view), tilt (roll) and speed curve. Shots can look at a point or at you, and get a gentle handheld shake.
+- **Seven templates:** Drone reveal, Push in, Flyby, Crane up, Dolly zoom (the Vertigo effect), Orbit and Top down. They frame the block you look at and keep the camera out of the terrain.
+- **Timeline:** a slim Replay-style strip with a time ruler. Click to preview any moment, drag keys to retime them, and click a key for a small card with zoom, tilt, speed and exact coordinates.
+- **The path in the world:** a thin line with a box on every key, hidden in recordings unless you want it there.
+- **A cleaner panel:** tabs for Shot, Templates, Recording and Settings, with help text for every row.
+- **Hotkeys:** all of these can be changed in Controls.
+
+| Key | Action |
+|---|---|
+| `J` | Camera panel |
+| `K` | Set a camera key here (at the timeline playhead) |
+| `H` | Play / stop the shot |
+| `Y` | Record / stop |
+| `U` | Timeline |
+
+- **Saved shots:** shots are saved as JSON in `director/shots` and can be reloaded and reused.
+- **Run in background:** a setting that keeps the game running when you click into another window.
 
 ## Shot with Campfire Director
 
@@ -126,6 +140,10 @@ Start Minecraft, then try:
 | `perform` | A timeline of looks, key presses and commands |
 | `set_render` | Shaders on or off, shader pack, Distant Horizons on or off |
 | `benchmark` | fps, tick time, temperature, power and fan run, optionally with Carpet bots |
+| `shot_template` | Build a template shot (drone, pushin, flyby, crane, dolly, orbit, topdown) and optionally play or record it |
+| `shot_keyframe` | List, add (from the camera or from coordinates), edit (zoom, tilt, speed, time, position) and delete keys |
+| `shot_settings` | Look-at target, shake, ease in/out, total length, path preview |
+| `shot_run` | Play, record, save, load or list shots |
 | `director` | Raw command escape hatch (`help` lists every command) |
 
 ## Troubleshooting
@@ -151,6 +169,8 @@ print(send("auth " + cfg["token"]))
 print(send("status"))
 print(send("orbit 0 80 0 40 20 15 0 360 1"))   # cx cy cz radius height secs startDeg endDeg ease
 ```
+
+Shot commands work the same way: `template drone 8`, `kf add <x> <y> <z> [yaw] [pitch] [secs]`, `kf set 1 fov=40 roll=15 ease=smooth`, `shotcfg lookat me`, `shot record`, `shot save intro`. Send `help` for the full list.
 
 ## Security
 
