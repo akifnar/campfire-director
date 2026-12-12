@@ -38,7 +38,7 @@ Modrinth and CurseForge pick the right file for your version automatically. On G
 
 ## New in 2.0
 
-<p align="center"><img src="art/preview-2.0.webp" alt="The J panel with tabs, the slim timeline with a key card, and a drone reveal over a village" width="100%"></p>
+<p align="center"><img src="art/panel-demo.webp" alt="The camera panel: add keys, see the path, then play and record" width="100%"></p>
 
 - **Cinematic keys:** every key has its own time, zoom (field of view), tilt (roll) and speed curve. Shots can look at a point or at you, and get a gentle handheld shake.
 - **Seven templates:** Drone reveal, Push in, Flyby, Crane up, Dolly zoom (the Vertigo effect), Orbit and Top down. They frame the block you look at and keep the camera out of the terrain.
