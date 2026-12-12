@@ -22,7 +22,7 @@ public class StudioScreen extends Screen {
         int total = 12 + 14 + 8 * (h + gap) + 2 * 6; // title, status, 8 button rows, 2 section breaks
         int y = Math.max(4, (height - total) / 2);
 
-        addRenderableWidget(new StringWidget(0, y, width, 12, title, font));
+        StringWidget heading = addRenderableWidget(new StringWidget(width / 2 - font.width(title) / 2, y, font.width(title), 12, title, font));
         y += 12;
         status = addRenderableWidget(new StringWidget(0, y, width, 12, Component.empty(), font));
         y += 14;
@@ -50,7 +50,7 @@ public class StudioScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Orbit and record"), b -> { Studio.orbitMe(mc, true); onClose(); }).bounds(right, y, w, h).build());
         y += h + gap;
         addRenderableWidget(Button.builder(Component.literal("■ Stop camera"), b -> { Studio.stop(); refresh(); }).bounds(left, y, w, h).build());
-        addRenderableWidget(Button.builder(hudLabel(mc), b -> { mc.options.hideGui = !mc.options.hideGui; b.setMessage(hudLabel(mc)); }).bounds(right, y, w, h).build());
+        addRenderableWidget(Button.builder(hudLabel(mc), b -> { mc.gui.hud.toggle(); b.setMessage(hudLabel(mc)); }).bounds(right, y, w, h).build());
         y += h + gap + 6;
 
         addRenderableWidget(Button.builder(Component.literal("Copy AI setup command"), b -> {
@@ -59,7 +59,7 @@ public class StudioScreen extends Screen {
         }).bounds(left, y, w * 2 + gap, h).build());
         y += h + gap;
         addRenderableWidget(Button.builder(Component.literal("Open recordings folder"), b -> {
-            net.minecraft.Util.getPlatform().openPath(Config.workDir().resolve("recordings"));
+            Studio.openFolder(Config.workDir().resolve("recordings"));
         }).bounds(left, y, w, h).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(right, y, w, h).build());
         refresh();
@@ -67,7 +67,7 @@ public class StudioScreen extends Screen {
 
     private static Component previewLabel() { return Component.literal("Path preview: " + (Studio.preview ? "on" : "off")); }
 
-    private static Component hudLabel(Minecraft mc) { return Component.literal("HUD: " + (mc.options.hideGui ? "hidden" : "shown")); }
+    private static Component hudLabel(Minecraft mc) { return Component.literal("HUD: " + (mc.gui.hud.isHidden() ? "hidden" : "shown")); }
 
     private void refresh() {
         int n = Studio.points.size();
@@ -75,6 +75,9 @@ public class StudioScreen extends Screen {
                 : n == 1 ? "1 point. Add at least one more."
                 : n + " points. Press Play, or add more.";
         status.setMessage(Component.literal(hint));
+        int tw = font.width(status.getMessage()); // 26.x StringWidget draws left-aligned, so size and center it
+        status.setWidth(tw);
+        status.setX(width / 2 - tw / 2);
     }
 
     @Override

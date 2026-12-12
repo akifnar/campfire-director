@@ -20,12 +20,29 @@
 | MP4 recording through ffmpeg | Open or create worlds, run commands, hide the HUD | CPU/GPU temperature, power and fan speed on Apple Silicon |
 | Screenshots sent straight back to the AI | Toggle Iris shaders and Distant Horizons | Repeatable flights through fresh or pre-generated terrain, optionally with bot players |
 
+## Download
+
+| Your Minecraft version | Get it |
+|---|---|
+| **26.2, 26.3, 26.4** | [Latest 26.x release](https://github.com/akifnar/campfire-director/releases?q=mc26) · [Modrinth](https://modrinth.com/mod/campfire-director) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/campfire-director) |
+| **1.21.1** | [Latest 1.21.1 release](https://github.com/akifnar/campfire-director/releases?q=1.21.1) · [Modrinth](https://modrinth.com/mod/campfire-director) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/campfire-director) |
+
+Modrinth and CurseForge pick the right file for your version automatically. On GitHub, pick the release whose title matches your Minecraft version.
+
 ## Quick start
 
-1. **Install the mod.** Put the jar from [Releases](https://github.com/akifnar/campfire-director/releases) in your `mods` folder next to Fabric API, then start Minecraft once.
-2. **Install the MCP server.** Run `pipx install "git+https://github.com/akifnar/campfire-director#subdirectory=mcp"`.
-3. **Connect your AI.** Run `claude mcp add minecraft -e MC_GAME_DIR="/path/to/instance" -- campfire-director-mcp`, or use the [config block below](#2-connect-your-ai).
-4. **Ask.** For example: *"Open my world, set the time to sunset and orbit spawn for 20 seconds. Record it."*
+1. **Install the mod.** Put the jar in your `mods` folder next to Fabric API and start Minecraft.
+2. **Press `J` in a world.** Fly to a spot, press **Add point here**, fly to the next spot, add another, then press **Play and record**. Done: an MP4 lands in `<instance>/director/recordings`.
+3. **Optional: let your AI direct.** Run `pipx install "git+https://github.com/akifnar/campfire-director#subdirectory=mcp"`, then `claude mcp add minecraft -- campfire-director-mcp`. No paths to configure: the server finds the running game by itself. The panel has a button that copies this command for you.
+
+## The camera panel
+
+<p align="center"><img src="art/panel-demo.webp" alt="The J panel: add points, see the path drawn in the world, then play and record the shot" width="100%"></p>
+
+- **Points:** Add, undo or clear keyframes. The path is drawn in the world as a cyan line with white dots, so you can see the shot before you take it.
+- **Shots:** Play the path, orbit around yourself, and record either one. Recording stops by itself when the move ends.
+- **Handy:** Shot-length slider, a HUD toggle, and buttons to open the recordings folder or copy the AI setup command.
+- **No surprises:** The game keeps running while a shot or recording is in progress, even if you click into another window.
 
 ## Shot with Campfire Director
 
@@ -46,7 +63,7 @@ Your AI client ──MCP (stdio)──► campfire-director-mcp ──127.0.0.1 
 
 | | |
 |---|---|
-| **Minecraft** | 26.2, 26.3 or 26.4 with Fabric Loader 0.16+ and Fabric API (for 1.21.1, use the 1.0.3 release from the main branch) |
+| **Minecraft** | 26.2, 26.3 or 26.4 with Fabric Loader 0.16+ and Fabric API (for 1.21.1, use the main branch) |
 | **Java** | 25 (the version Minecraft 26.x already uses) |
 | **Python** | 3.10+ for the MCP server |
 | **Optional** | [ffmpeg](https://ffmpeg.org/) for recording, [macmon](https://github.com/vladkens/macmon) for Apple Silicon metrics, [Carpet](https://modrinth.com/mod/carpet) for bot players in benchmarks, Iris and Distant Horizons for the render toggles |
@@ -71,11 +88,11 @@ Install the MCP server with [pipx](https://pipx.pypa.io/), which keeps it in its
 pipx install "git+https://github.com/akifnar/campfire-director#subdirectory=mcp"
 ```
 
-Tell it where your instance lives (the folder that contains `mods/` and `config/`) with `MC_GAME_DIR`.
+The mod writes `~/.campfire-director/active.json` while the game runs, so the server connects to it automatically. Only if you run several instances at once, pin one with `MC_GAME_DIR` (the folder that contains `config/`).
 
 **Claude Code**
 ```bash
-claude mcp add minecraft -e MC_GAME_DIR="/path/to/instance" -- campfire-director-mcp
+claude mcp add minecraft -- campfire-director-mcp
 ```
 
 **Claude Desktop** (`claude_desktop_config.json`), **Gemini CLI** (`~/.gemini/settings.json`), **Cursor** (`.cursor/mcp.json`)
@@ -83,8 +100,7 @@ claude mcp add minecraft -e MC_GAME_DIR="/path/to/instance" -- campfire-director
 {
   "mcpServers": {
     "minecraft": {
-      "command": "campfire-director-mcp",
-      "env": { "MC_GAME_DIR": "/path/to/instance" }
+      "command": "campfire-director-mcp"
     }
   }
 }
@@ -116,10 +132,10 @@ Start Minecraft, then try:
 
 | Problem | Fix |
 |---|---|
-| *Cannot reach Minecraft* | The game must be running with the mod loaded. Check that `MC_GAME_DIR` points at the instance folder that contains `config/`. |
-| *auth required* | The token changed or the wrong instance is set. Restart the MCP client after fixing `MC_GAME_DIR`. |
-| *ffmpeg not found* | Install ffmpeg, or set its full path in `config/campfire_director.json`. |
-| *timeout* | The game is on a loading screen or paused. Close menus and try again. |
+| *Cannot find Minecraft* | Start the game with the mod installed and open a world. If you run several instances, set `MC_GAME_DIR` to the one you want. |
+| *auth required* | The game was restarted with a new token. Restart your AI client. |
+| *ffmpeg not found* | The mod shows the install command in chat (for example `brew install ffmpeg`). Or set its full path in `config/campfire_director.json`. |
+| *timeout* | The game is on a loading screen. Wait for the world to load and try again. |
 | No temperature or power numbers | They need Apple Silicon and `macmon`; other machines report fps and tick time only. |
 
 ## Using it without AI

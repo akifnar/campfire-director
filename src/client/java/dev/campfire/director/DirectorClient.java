@@ -320,7 +320,7 @@ public class DirectorClient implements ClientModInitializer {
                 return "OK";
             }
             case "packlist": return "OK " + String.join(",", mc.getResourcePackRepository().getSelectedIds());
-            case "panel": mc.setScreen(new StudioScreen()); return "OK";
+            case "panel": mc.gui.setScreen(new StudioScreen()); return "OK";
             case "point": {
                 need(a, 2, "point add|undo|clear|list");
                 switch (a[1]) {
