@@ -329,11 +329,13 @@ public class DirectorClient implements ClientModInitializer {
             case "packlist": return "OK " + String.join(",", mc.getResourcePackRepository().getSelectedIds());
             case "panel": mc.setScreen(new StudioScreen()); return "OK";
             case "point": {
-                need(a, 2, "point add|undo|clear|list");
+                need(a, 2, "point add|undo|clear|list|preview 0|1|invideo 0|1");
                 switch (a[1]) {
                     case "add" -> Studio.addPoint(mc);
                     case "undo" -> { if (!Studio.points.isEmpty()) Studio.points.remove(Studio.points.size() - 1); }
                     case "clear" -> Studio.points.clear();
+                    case "preview" -> { need(a, 3, "point preview 0|1"); Studio.preview = a[2].equals("1"); }
+                    case "invideo" -> { need(a, 3, "point invideo 0|1"); Studio.previewInVideo = a[2].equals("1"); }
                     default -> { }
                 }
                 return "OK points=" + Studio.points.size();

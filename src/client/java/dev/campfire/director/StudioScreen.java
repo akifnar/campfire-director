@@ -36,9 +36,10 @@ public class StudioScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Clear points"), b -> { Studio.points.clear(); refresh(); }).bounds(left, y, w, h).build());
         addRenderableWidget(Button.builder(previewLabel(), b -> { Studio.preview = !Studio.preview; b.setMessage(previewLabel()); }).bounds(right, y, w, h).build());
         y += h + gap;
-        addRenderableWidget(new AbstractSliderButton(left, y, w * 2 + gap, h, Component.empty(), (Studio.seconds - 2) / 58.0) {
+        addRenderableWidget(Button.builder(videoLabel(), b -> { Studio.previewInVideo = !Studio.previewInVideo; b.setMessage(videoLabel()); }).bounds(right, y, w, h).build());
+        addRenderableWidget(new AbstractSliderButton(left, y, w, h, Component.empty(), (Studio.seconds - 2) / 58.0) {
             { updateMessage(); }
-            @Override protected void updateMessage() { setMessage(Component.literal("Shot length: " + (int) Studio.seconds + " s")); }
+            @Override protected void updateMessage() { setMessage(Component.literal("Length: " + (int) Studio.seconds + " s")); }
             @Override protected void applyValue() { Studio.seconds = Math.round(2 + value * 58); }
         });
         y += h + gap + 6;
@@ -64,6 +65,8 @@ public class StudioScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(right, y, w, h).build());
         refresh();
     }
+
+    private static Component videoLabel() { return Component.literal("Path in video: " + (Studio.previewInVideo ? "shown" : "hidden")); }
 
     private static Component previewLabel() { return Component.literal("Path preview: " + (Studio.preview ? "on" : "off")); }
 

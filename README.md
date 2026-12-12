@@ -39,7 +39,7 @@ Modrinth and CurseForge pick the right file for your version automatically. On G
 
 <p align="center"><img src="art/panel-demo.webp" alt="The J panel: add points, see the path drawn in the world, then play and record the shot" width="100%"></p>
 
-- **Points:** Add, undo or clear keyframes. The path is drawn in the world as a cyan line with white dots, so you can see the shot before you take it.
+- **Points:** Add, undo or clear keyframes. The path is drawn in the world as a cyan line with white dots, so you can see the shot before you take it. It stays out of your recordings unless you switch **Path in video** on.
 - **Shots:** Play the path, orbit around yourself, and record either one. Recording stops by itself when the move ends.
 - **Handy:** Shot-length slider, a HUD toggle, and buttons to open the recordings folder or copy the AI setup command.
 - **No surprises:** The game keeps running while a shot or recording is in progress, even if you click into another window.
