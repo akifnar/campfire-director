@@ -14,12 +14,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class CameraMixin {
     @Shadow protected abstract void setPosition(double x, double y, double z);
     @Shadow protected abstract void setRotation(float yRot, float xRot);
+    @Shadow @org.spongepowered.asm.mixin.Final private org.joml.Quaternionf rotation;
 
     @Inject(method = "update", at = @At("TAIL"))
     private void director$override(DeltaTracker dt, CallbackInfo ci) {
         double[] p = Director.cameraPose(dt.getGameTimeDeltaPartialTick(true));
         if (p == null) return;
         setRotation((float) p[3], (float) p[4]);
+        if (Director.roll != 0) rotation.rotateZ((float) Math.toRadians(Director.roll));
         setPosition(p[0], p[1], p[2]);
     }
 
