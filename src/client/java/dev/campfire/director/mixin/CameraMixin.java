@@ -2,8 +2,7 @@ package dev.campfire.director.mixin;
 
 import dev.campfire.director.Director;
 import net.minecraft.client.Camera;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.BlockGetter;
+import net.minecraft.client.DeltaTracker;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,9 +15,9 @@ public abstract class CameraMixin {
     @Shadow protected abstract void setPosition(double x, double y, double z);
     @Shadow protected abstract void setRotation(float yRot, float xRot);
 
-    @Inject(method = "setup", at = @At("TAIL"))
-    private void director$override(BlockGetter level, Entity entity, boolean detached, boolean mirror, float partialTick, CallbackInfo ci) {
-        double[] p = Director.cameraPose(partialTick);
+    @Inject(method = "update", at = @At("TAIL"))
+    private void director$override(DeltaTracker dt, CallbackInfo ci) {
+        double[] p = Director.cameraPose(dt.getGameTimeDeltaPartialTick(true));
         if (p == null) return;
         setRotation((float) p[3], (float) p[4]);
         setPosition(p[0], p[1], p[2]);
