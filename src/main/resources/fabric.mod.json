@@ -7,6 +7,7 @@
   "authors": ["Landy_s"],
   "contact": { "sources": "https://github.com/akifnar/campfire-director" },
   "license": "MIT",
+  "icon": "assets/campfire_director/icon.png",
   "environment": "client",
   "entrypoints": { "client": ["dev.campfire.director.DirectorClient"] },
   "mixins": [{ "config": "campfire_director.mixins.json", "environment": "client" }],
