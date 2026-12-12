@@ -128,9 +128,9 @@ public class TimelineScreen extends Screen {
     }
 
     @Override
-    public void onClose() {
-        Editor.stopPreview();
-        super.onClose();
+    public void removed() {
+        Editor.stopPreview(); // also when another screen replaces the timeline
+        super.removed();
     }
 
     @Override

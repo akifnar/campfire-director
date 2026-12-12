@@ -47,6 +47,7 @@ public final class Editor {
 
     static void removeSelected() {
         if (selected >= 0 && selected < shot.keys.size()) shot.keys.remove(selected);
+        shot.normalize();
         selected = Math.min(selected, shot.keys.size() - 1);
     }
 
@@ -106,40 +107,40 @@ public final class Editor {
         String keep = shot.name;
         shot = Templates.make(name, subject, from, secs, scale);
         shot.name = keep;
+        playhead = shot.duration() + SPACING; // K adds after the template, not over its first key
         Studio.keepAboveGround(net.minecraft.client.Minecraft.getInstance(), shot);
         selected = -1;
-        playhead = 0;
+    }
+
+    /** Loads a saved shot; K then appends after it. */
+    static void load(String file) throws Exception {
+        shot = Shot.load(file);
+        loadedFile = file;
+        selected = -1;
+        playhead = shot.duration() + SPACING;
     }
 
     // ---- playback
 
     /** Plays the shot from the playhead (or the start). Returns an error message or null. */
+    /** Where the current playback started, in seconds (for the timeline's moving playhead). */
+    static double playStart = 0;
+    /** The saved shot file last loaded or saved, for "Load next". */
+    static String loadedFile = null;
+
     static String play(boolean record, boolean fromPlayhead) {
         if (shot.keys.size() < 2) return "Add at least two keys first.";
-        Shot s = shot.copy();
-        s.normalize();
-        double d = s.duration();
+        shot.normalize();
+        double d = shot.duration();
         // from the playhead, unless it sits at (or past) the end: then play the whole shot
         double start = fromPlayhead && playhead < d - 0.05 ? playhead : 0;
-        if (start > 0) {
-            // trim the shot so it starts exactly where the preview shows it (same eased time)
-            double[] p = s.pose(start);
-            double u = start / d;
-            double cut = s.smoothEnds ? d * (u * u * (3 - 2 * u)) : start;
-            Shot.Key first = new Shot.Key(0, p[0], p[1], p[2], p[3], p[4]);
-            first.roll = p[5]; first.fov = p[6];
-            for (Shot.Key k : s.keys) if (k.t <= cut) first.ease = k.ease; // keep the ease of the segment we start in
-            s.keys.removeIf(k -> k.t <= cut);
-            for (Shot.Key k : s.keys) k.t -= cut;
-            s.keys.add(0, first);
-            s.smoothEnds = false;
-        }
         if (record) {
             String r = Studio.startRecording("shot-" + System.currentTimeMillis());
             if (r != null) return r;
         }
         Studio.beforeShot();
-        Director.playShot(s);
+        playStart = start;
+        Director.playShot(shot, start);
         Studio.shotActive = true;
         return null;
     }

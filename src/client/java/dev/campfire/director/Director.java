@@ -48,16 +48,22 @@ public final class Director {
         mode = Mode.SHOT;
     }
 
-    public static void playShot(Shot s) {
+    public static void playShot(Shot s) { playShot(s, 0); }
+
+    /** Plays a shot starting `from` seconds in, with exactly the timing the timeline preview shows. */
+    public static void playShot(Shot s, double from) {
         scrubTime = -1;
         Shot c = s.copy();
         c.normalize();
         shot = c;
         seconds = Math.max(0.05, c.duration());
         loop = false;
-        startNanos = System.nanoTime();
+        startNanos = System.nanoTime() - (long) (Math.max(0, from) * 1e9);
         mode = Mode.SHOT;
     }
+
+    /** Seconds into the current shot (or path/orbit). */
+    public static double elapsed() { return (System.nanoTime() - startNanos) / 1e9; }
 
     /** A shot that watches the player must not drag the (spectator) player along with the camera. */
     public static boolean followsSelf() {
@@ -68,6 +74,7 @@ public final class Director {
     public static boolean overrideActive() { return mode != Mode.NONE; }
 
     public static double progress() {
+        if (mode == Mode.SHOT) return Math.max(0, Math.min(1, scrubTime >= 0 ? 1 : elapsed() / Math.max(0.001, seconds)));
         double t = (System.nanoTime() - startNanos) / 1e9 / Math.max(0.001, seconds);
         if (loop) t = t - Math.floor(t);
         t = Math.max(0, Math.min(1, t));

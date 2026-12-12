@@ -58,6 +58,8 @@ public final class Shot {
     /** Sorts keys by time and unwraps yaw so turns take the short way round. */
     public void normalize() {
         keys.sort((a, b) -> Double.compare(a.t, b.t));
+        // the shot always starts at its first key
+        if (!keys.isEmpty() && keys.get(0).t != 0) { double t0 = keys.get(0).t; for (Key k : keys) k.t -= t0; }
         for (int i = 1; i < keys.size(); i++) {
             double prev = keys.get(i - 1).yaw, y = keys.get(i).yaw;
             while (y - prev > 180) y -= 360;
