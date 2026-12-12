@@ -1,6 +1,6 @@
 [project]
 name = "campfire-director-mcp"
-version = "1.0.3"
+version = "1.1.0"
 description = "MCP server that lets AI assistants drive Minecraft through the Campfire Director mod"
 readme = "README.md"
 license = "MIT"

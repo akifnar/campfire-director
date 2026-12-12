@@ -35,6 +35,8 @@ public final class Studio {
     static final List<double[]> points = new ArrayList<>();
     static double seconds = 10;
     static boolean preview = true;
+    /** Keep drawing the path while a shot plays (shows up in the recording). Off by default. */
+    static boolean previewInVideo = false;
     /** Set by the "awake" command (the MCP benchmark uses it). */
     static volatile boolean keepAwake = false;
     /** The panel started a recording that should stop when the camera move ends. */
@@ -78,7 +80,8 @@ public final class Studio {
                 welcome();
             }
         }
-        if (preview && points.size() > 0 && Director.mode == Director.Mode.NONE && mc.level != null && tick % 4 == 0) drawPreview(mc);
+        boolean showNow = Director.mode == Director.Mode.NONE || (previewInVideo && shotActive);
+        if (preview && points.size() > 0 && showNow && mc.level != null && tick % 4 == 0) drawPreview(mc);
     }
 
     // ---- 1. no pausing while a shot, recording, performance or benchmark is running
@@ -195,6 +198,7 @@ public final class Studio {
                 return false;
             }
         }
+        if (!previewInVideo) Minecraft.getInstance().particleEngine.clearParticles();
         Director.startNanos = System.nanoTime();
         Director.mode = Director.Mode.PATH;
         shotActive = true;
@@ -215,6 +219,7 @@ public final class Studio {
                 recordingShot = true;
             } catch (Exception e) { say(Component.literal("Recording failed: " + e.getMessage())); return; }
         }
+        if (!previewInVideo) mc.particleEngine.clearParticles();
         Director.startNanos = System.nanoTime();
         Director.mode = Director.Mode.ORBIT;
         shotActive = true;
