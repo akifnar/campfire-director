@@ -8,7 +8,6 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -40,6 +39,8 @@ public final class Studio {
     static volatile boolean keepAwake = false;
     /** The panel started a recording that should stop when the camera move ends. */
     static boolean recordingShot = false;
+    /** A panel/'shot' camera move is running; the camera returns to the player when it ends. */
+    static boolean shotActive = false;
     static Boolean savedPauseOnLostFocus = null;
     static boolean welcomedThisSession = false;
     static int tick = 0;
@@ -55,11 +56,14 @@ public final class Studio {
         tick++;
         while (panelKey.consumeClick()) if (mc.screen == null) mc.setScreen(new StudioScreen());
         keepRunningWhileBusy(mc);
-        if (recordingShot && (Director.finished() || Director.mode == Director.Mode.NONE)) {
-            recordingShot = false;
+        if (shotActive && (Director.finished() || Director.mode == Director.Mode.NONE)) {
+            shotActive = false;
             Director.mode = Director.Mode.NONE;
-            String r = Recorder.stop();
-            if (r.startsWith("OK")) say(Component.literal("Recording saved. ").append(openFolder("Open folder", Config.workDir().resolve("recordings"))));
+            if (recordingShot) {
+                recordingShot = false;
+                String r = Recorder.stop();
+                if (r.startsWith("OK")) say(Component.literal("Recording saved. ").append(openFolder("Open folder", Config.workDir().resolve("recordings"))));
+            }
         }
         if (mc.player != null && !welcomedThisSession) {
             welcomedThisSession = true;
@@ -84,6 +88,8 @@ public final class Studio {
                 savedPauseOnLostFocus = mc.options.pauseOnLostFocus;
                 mc.options.pauseOnLostFocus = false;
             }
+            // a pause menu opened before the shot started would freeze the recording
+            if (mc.screen instanceof net.minecraft.client.gui.screens.PauseScreen) mc.setScreen(null);
         } else if (savedPauseOnLostFocus != null) {
             mc.options.pauseOnLostFocus = savedPauseOnLostFocus;
             savedPauseOnLostFocus = null;
@@ -186,6 +192,7 @@ public final class Studio {
         }
         Director.startNanos = System.nanoTime();
         Director.mode = Director.Mode.PATH;
+        shotActive = true;
         return true;
     }
 
@@ -205,24 +212,26 @@ public final class Studio {
         }
         Director.startNanos = System.nanoTime();
         Director.mode = Director.Mode.ORBIT;
+        shotActive = true;
     }
 
     static void stop() {
         Director.mode = Director.Mode.NONE;
+        shotActive = false;
         if (recordingShot) { recordingShot = false; Recorder.stop(); }
     }
 
-    /** End-rod particles along the spline, a green marker on each keyframe. */
+    /** Cyan dust along the spline and a big white dot on each keyframe; drawn at any distance. */
     static void drawPreview(Minecraft mc) {
-        for (double[] p : points) mc.level.addParticle(ParticleTypes.HAPPY_VILLAGER, p[0], p[1], p[2], 0, 0, 0);
+        for (double[] p : points) mc.level.addAlwaysVisibleParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1f, 1f, 1f), 4.0f), p[0], p[1], p[2], 0, 0, 0);
         if (points.size() < 2) return;
-        int n = points.size(), steps = 12 * (n - 1);
+        int n = points.size(), steps = 30 * (n - 1);
         for (int s = 0; s <= steps; s++) {
             double t = (double) s / steps * (n - 1);
             int i = Math.min((int) Math.floor(t), n - 2);
             double u = t - i;
             double[] p0 = points.get(Math.max(i - 1, 0)), p1 = points.get(i), p2 = points.get(i + 1), p3 = points.get(Math.min(i + 2, n - 1));
-            mc.level.addParticle(ParticleTypes.END_ROD,
+            mc.level.addAlwaysVisibleParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.25f, 0.9f, 1f), 3.0f),
                     Director.catmull(p0[0], p1[0], p2[0], p3[0], u),
                     Director.catmull(p0[1], p1[1], p2[1], p3[1], u),
                     Director.catmull(p0[2], p1[2], p2[2], p3[2], u), 0, 0, 0);
