@@ -26,6 +26,7 @@ public final class Recorder {
     static int fps, w, h;
     static volatile boolean on;
     static volatile String lastFile = "";
+    static volatile String lastError = "";
 
     static String ffmpeg() {
         String cfg = Config.get().ffmpeg;
@@ -66,7 +67,7 @@ public final class Recorder {
         out = proc.getOutputStream();
         q = new ArrayBlockingQueue<>(90);
         pixels = BufferUtils.createByteBuffer(w * h * 4);
-        emitted = 0; dropped = 0; start = System.nanoTime(); on = true; lastFile = file.toString();
+        emitted = 0; dropped = 0; start = System.nanoTime(); on = true; lastFile = file.toString(); lastError = "";
         writer = new Thread(() -> {
             try {
                 while (on || !q.isEmpty()) {
@@ -76,7 +77,11 @@ public final class Recorder {
                 out.close();
                 proc.waitFor(120, TimeUnit.SECONDS);
             } catch (Exception e) {
-                System.err.println("[campfire-director] recorder: " + e);
+                // ffmpeg exited or the pipe broke: stop capturing instead of queueing frames forever
+                on = false;
+                q.clear();
+                lastError = "ffmpeg stopped: " + e.getMessage() + " (see " + lastFile + ".log)";
+                System.err.println("[campfire-director] recorder: " + lastError);
                 proc.destroy();
             }
         }, "campfire-director-rec");
@@ -95,7 +100,7 @@ public final class Recorder {
     public static String status() {
         if (on) return "OK recording frames=" + emitted + " dropped=" + dropped + " queue=" + q.size();
         if (writer != null && writer.isAlive()) return "OK finishing queue=" + q.size();
-        return "OK idle last=" + lastFile;
+        return lastError.isEmpty() ? "OK idle last=" + lastFile : "ERR " + lastError;
     }
 
     /** Called once per rendered frame on the render thread. */
