@@ -6,7 +6,6 @@ import dev.campfire.director.mixin.CreateWorldScreenAccess;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -16,7 +15,8 @@ import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.Difficulty;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.network.chat.Component;
+import org.lwjgl.sdl.SDLVideo;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -44,6 +44,7 @@ public class DirectorClient implements ClientModInitializer {
     static final int MAX_CLIENTS = 4;
     static final Semaphore slots = new Semaphore(MAX_CLIENTS);
     static String[] pendingWorld = null; // name, seed
+    static int pendingTicks = 0;
     static final Deque<String> chat = new ConcurrentLinkedDeque<>();
 
     @Override
@@ -73,31 +74,23 @@ public class DirectorClient implements ClientModInitializer {
                 double[] c = Director.cameraPose(1f);
                 if (c != null) p.setPos(c[0], c[1], c[2]);
             }
-            if (pendingWorld != null && mc.screen instanceof CreateWorldScreen cws) {
-                WorldCreationUiState ui = cws.getUiState();
-                ui.setName(pendingWorld[0]);
-                ui.setSeed(pendingWorld[1]);
-                ui.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
-                ui.setDifficulty(Difficulty.PEACEFUL);
-                ui.setAllowCommands(true);
-                pendingWorld = null;
-                ((CreateWorldScreenAccess) cws).director$onCreate();
+            if (pendingWorld != null && mc.level != null) { pendingWorld = null; pendingTicks = 0; }
+            if (pendingWorld != null && mc.gui.screen() instanceof CreateWorldScreen cws) {
+                // the screen loads its data packs in the background; give it time, then retry until the world starts
+                pendingTicks++;
+                if (pendingTicks >= 40 && pendingTicks % 100 == 40) {
+                    WorldCreationUiState ui = cws.getUiState();
+                    ui.setName(pendingWorld[0]);
+                    ui.setSeed(pendingWorld[1]);
+                    ui.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
+                    ui.setDifficulty(Difficulty.PEACEFUL);
+                    ui.setAllowCommands(true);
+                    ((CreateWorldScreenAccess) cws).director$onCreate();
+                }
+                if (pendingTicks > 1000) { pendingWorld = null; pendingTicks = 0; }
             }
         });
 
-        // performances and smooth player turns, applied every rendered frame
-        WorldRenderEvents.START.register(ctx -> {
-            Performance.frame();
-            double[] tr = Director.turn;
-            LocalPlayer p = Minecraft.getInstance().player;
-            if (tr == null || p == null) return;
-            double u = Math.min(1, (System.nanoTime() - tr[4]) / 1e9 / tr[5]);
-            double e = u * u * (3 - 2 * u);
-            float yaw = (float) (tr[0] + (tr[2] - tr[0]) * e), pitch = (float) (tr[1] + (tr[3] - tr[1]) * e);
-            p.setYRot(yaw); p.setXRot(pitch); p.yRotO = yaw; p.xRotO = pitch;
-            p.setYHeadRot(yaw); p.yBodyRot = yaw;
-            if (u >= 1) Director.turn = null;
-        });
     }
 
     /** Interpolated player position + yaw for FOLLOW mode. */
@@ -194,7 +187,7 @@ public class DirectorClient implements ClientModInitializer {
     static String status(Minecraft mc) {
         JsonObject o = new JsonObject();
         LocalPlayer p = mc.player;
-        o.addProperty("screen", mc.screen == null ? "none" : mc.screen.getClass().getSimpleName());
+        o.addProperty("screen", mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName());
         o.addProperty("fps", mc.getFps());
         o.addProperty("inWorld", p != null);
         o.addProperty("camera", Director.mode.name());
@@ -203,8 +196,8 @@ public class DirectorClient implements ClientModInitializer {
         if (p != null) {
             o.addProperty("x", p.getX()); o.addProperty("y", p.getY()); o.addProperty("z", p.getZ());
             o.addProperty("yaw", p.getYRot()); o.addProperty("pitch", p.getXRot());
-            o.addProperty("dimension", p.level().dimension().location().toString());
-            o.addProperty("dayTime", p.level().getDayTime());
+            o.addProperty("dimension", p.level().dimension().identifier().toString());
+            o.addProperty("dayTime", p.level().getOverworldClockTime());
             o.addProperty("spectator", p.isSpectator());
             o.addProperty("health", p.getHealth());
         }
@@ -237,21 +230,21 @@ public class DirectorClient implements ClientModInitializer {
                 p.connection.sendCommand(rest.startsWith("/") ? rest.substring(1) : rest); return "OK";
             }
             case "chat": need(a, 2, "chat <message>"); if (p == null) return "ERR not in a world"; p.connection.sendChat(rest); return "OK";
-            case "hud": need(a, 2, "hud 0|1"); mc.options.hideGui = a[1].equals("0"); return "OK";
+            case "hud": need(a, 2, "hud 0|1"); if (mc.gui.hud.isHidden() != a[1].equals("0")) mc.gui.hud.toggle(); return "OK";
             case "persp": need(a, 2, "persp 0|1|2"); mc.options.setCameraType(CameraType.values()[Math.floorMod(Integer.parseInt(a[1]), 3)]); return "OK";
             case "fov": need(a, 2, "fov 30-110"); mc.options.fov().set(Math.max(30, Math.min(110, Integer.parseInt(a[1])))); return "OK";
             case "sens": need(a, 2, "sens 0.0-1.0"); mc.options.sensitivity().set(Math.max(0, Math.min(1, d(a[1])))); return "OK";
-            case "win": need(a, 3, "win <width> <height>"); GLFW.glfwSetWindowSize(mc.getWindow().getWindow(), Integer.parseInt(a[1]), Integer.parseInt(a[2])); return "OK";
-            case "winpos": need(a, 3, "winpos <x> <y>"); GLFW.glfwSetWindowPos(mc.getWindow().getWindow(), Integer.parseInt(a[1]), Integer.parseInt(a[2])); return "OK";
-            case "focus": GLFW.glfwFocusWindow(mc.getWindow().getWindow()); return "OK";
-            case "esc": mc.setScreen(null); return "OK";
+            case "win": need(a, 3, "win <width> <height>"); SDLVideo.SDL_SetWindowSize(mc.getWindow().handle(), Integer.parseInt(a[1]), Integer.parseInt(a[2])); return "OK";
+            case "winpos": need(a, 3, "winpos <x> <y>"); SDLVideo.SDL_SetWindowPosition(mc.getWindow().handle(), Integer.parseInt(a[1]), Integer.parseInt(a[2])); return "OK";
+            case "focus": SDLVideo.SDL_RaiseWindow(mc.getWindow().handle()); return "OK";
+            case "esc": mc.gui.setScreen(null); return "OK";
             case "pause": mc.pauseGame(false); return "OK";
-            case "title": if (mc.level != null) { mc.level.disconnect(); mc.disconnect(new TitleScreen()); } else mc.setScreen(new TitleScreen()); return "OK";
-            case "openworld": need(a, 2, "openworld <folder name from 'levels'>"); mc.createWorldOpenFlows().openWorld(rest, () -> mc.setScreen(new TitleScreen())); return "OK";
+            case "title": if (mc.level != null) { mc.level.disconnect(Component.empty()); mc.disconnect(new TitleScreen(), false); } else mc.gui.setScreen(new TitleScreen()); return "OK";
+            case "openworld": need(a, 2, "openworld <folder name from 'levels'>"); mc.createWorldOpenFlows().openWorld(rest, () -> mc.gui.setScreen(new TitleScreen())); return "OK";
             case "newworld": { // creative, peaceful, cheats on
                 need(a, 2, "newworld <name> [seed]");
-                pendingWorld = new String[]{a[1], a.length > 2 ? a[2] : ""};
-                CreateWorldScreen.openFresh(mc, mc.screen);
+                pendingWorld = new String[]{a[1], a.length > 2 ? a[2] : ""}; pendingTicks = 0;
+                CreateWorldScreen.openFresh(mc, () -> mc.gui.setScreen(new TitleScreen()));
                 return "OK";
             }
             case "levels": {
@@ -336,10 +329,24 @@ public class DirectorClient implements ClientModInitializer {
             case "screenshot": {
                 String name = (a.length > 1 ? a[1] : "director-" + System.currentTimeMillis()).replaceAll("[^A-Za-z0-9._-]", "_");
                 if (!name.endsWith(".png")) name += ".png";
-                Screenshot.grab(mc.gameDirectory, name, mc.getMainRenderTarget(), msg -> {});
+                Screenshot.grab(mc.gameDirectory, name, mc.gameRenderer.mainRenderTarget(), 1, msg -> {});
                 return "OK " + mc.gameDirectory.toPath().resolve("screenshots").resolve(name);
             }
             default: return "ERR unknown command; try 'help'";
         }
+    }
+
+    /** Performances and smooth player turns, applied every rendered frame (called from GameRendererMixin). */
+    public static void onFrame() {
+        Performance.frame();
+        double[] tr = Director.turn;
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (tr == null || p == null) return;
+        double u = Math.min(1, (System.nanoTime() - tr[4]) / 1e9 / tr[5]);
+        double e = u * u * (3 - 2 * u);
+        float yaw = (float) (tr[0] + (tr[2] - tr[0]) * e), pitch = (float) (tr[1] + (tr[3] - tr[1]) * e);
+        p.setYRot(yaw); p.setXRot(pitch); p.yRotO = yaw; p.xRotO = pitch;
+        p.setYHeadRot(yaw); p.yBodyRot = yaw;
+        if (u >= 1) Director.turn = null;
     }
 }

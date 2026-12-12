@@ -1,14 +1,12 @@
 package dev.campfire.director;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import net.minecraft.client.Screenshot;
+import org.lwjgl.system.MemoryUtil;
 import net.minecraft.client.Minecraft;
-import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
 
 import java.io.File;
 import java.io.OutputStream;
-import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -21,7 +19,6 @@ public final class Recorder {
     static OutputStream out;
     static ArrayBlockingQueue<byte[]> q;
     static Thread writer;
-    static ByteBuffer pixels;
     static long start, emitted, dropped;
     static int fps, w, h;
     static volatile boolean on;
@@ -55,18 +52,17 @@ public final class Recorder {
         String bin = ffmpeg();
         if (bin == null) return "ERR ffmpeg not found; install it or set \"ffmpeg\" in config/campfire_director.json";
         Path file = Config.safe("recordings", name.endsWith(".mp4") ? name : name + ".mp4");
-        RenderTarget rt = Minecraft.getInstance().getMainRenderTarget();
+        RenderTarget rt = Minecraft.getInstance().gameRenderer.mainRenderTarget();
         w = rt.width; h = rt.height; fps = f;
         String enc = encoder();
         var cmd = new java.util.ArrayList<>(java.util.List.of(bin, "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba",
-                "-s", w + "x" + h, "-r", String.valueOf(f), "-i", "-", "-vf", "vflip", "-c:v", enc));
+                "-s", w + "x" + h, "-r", String.valueOf(f), "-i", "-", "-c:v", enc));
         if (enc.equals("libx264")) cmd.addAll(java.util.List.of("-preset", "veryfast", "-crf", "18"));
         else cmd.addAll(java.util.List.of("-b:v", "60M"));
         cmd.addAll(java.util.List.of("-pix_fmt", "yuv420p", file.toString()));
         proc = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(new File(file + ".log")).start();
         out = proc.getOutputStream();
         q = new ArrayBlockingQueue<>(90);
-        pixels = BufferUtils.createByteBuffer(w * h * 4);
         emitted = 0; dropped = 0; start = System.nanoTime(); on = true; lastFile = file.toString(); lastError = "";
         writer = new Thread(() -> {
             try {
@@ -108,17 +104,20 @@ public final class Recorder {
         if (!on) return;
         long n = (long) ((System.nanoTime() - start) / 1e9 * fps) + 1 - emitted;
         if (n <= 0) return;
-        RenderTarget rt = Minecraft.getInstance().getMainRenderTarget();
+        RenderTarget rt = Minecraft.getInstance().gameRenderer.mainRenderTarget();
         if (rt.width != w || rt.height != h) return; // window resized: skip until restored
-        pixels.clear();
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, rt.frameBufferId);
-        GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
-        GL11.glReadPixels(0, 0, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
-        byte[] b = new byte[w * h * 4]; // one copy per captured frame; reused for duplicates
-        pixels.get(b);
-        for (long i = 0; i < n; i++) {
-            if (!q.offer(b)) dropped++;
-            emitted++;
-        }
+        final long copies = n;
+        emitted += n;
+        // the GPU copy finishes a frame or two later; frames are queued in request order
+        Screenshot.takeScreenshot(rt, img -> {
+            try {
+                if (!on || img.getWidth() != w || img.getHeight() != h) return;
+                byte[] b = new byte[w * h * 4];
+                MemoryUtil.memByteBuffer(img.getPointer(), b.length).get(b);
+                for (long i = 0; i < copies; i++) if (!q.offer(b)) dropped++;
+            } finally {
+                img.close();
+            }
+        });
     }
 }
