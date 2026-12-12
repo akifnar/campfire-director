@@ -50,7 +50,7 @@ public final class Recorder {
         if (on || (writer != null && writer.isAlive())) return "ERR already recording or still finishing";
         if (f < 1 || f > 240) return "ERR fps must be 1-240";
         String bin = ffmpeg();
-        if (bin == null) return "ERR ffmpeg not found; install it or set \"ffmpeg\" in config/campfire_director.json";
+        if (bin == null) return "ERR ffmpeg not found (install: " + Studio.ffmpegHint() + "); install it or set \"ffmpeg\" in config/campfire_director.json";
         Path file = Config.safe("recordings", name.endsWith(".mp4") ? name : name + ".mp4");
         RenderTarget rt = Minecraft.getInstance().gameRenderer.mainRenderTarget();
         w = rt.width; h = rt.height; fps = f;

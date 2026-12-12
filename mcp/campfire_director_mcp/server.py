@@ -1,8 +1,9 @@
 """MCP server for Campfire Director: lets Claude, Gemini or any MCP client drive Minecraft.
 
 Run:  campfire-director-mcp            (stdio transport)
-Env:  MC_GAME_DIR      game/instance folder (to read config/campfire_director.json), or
-      DIRECTOR_TOKEN   the token directly;  DIRECTOR_PORT (default from config or 25599)
+No setup needed: the mod writes ~/.campfire-director/active.json while the game runs.
+Env (optional): MC_GAME_DIR  game/instance folder, to pin one instance (reads config/campfire_director.json)
+                DIRECTOR_TOKEN / DIRECTOR_PORT  connect with an explicit token and port
 """
 from __future__ import annotations
 
@@ -42,9 +43,15 @@ class Director:
                 data = json.loads(cfg.read_text())
                 token = token or data.get("token", "")
                 port = port or int(data.get("port", 25599))
+        if not token and not game:
+            active = Path.home() / ".campfire-director" / "active.json"
+            if active.exists():
+                data = json.loads(active.read_text())
+                token = data.get("token", "")
+                port = port or int(data.get("port", 25599))
         if not token:
-            raise ToolError("No token: set MC_GAME_DIR to the Minecraft instance folder (the one with config/) "
-                            "or set DIRECTOR_TOKEN.")
+            raise ToolError("Cannot find Minecraft: start the game with the Campfire Director mod installed. "
+                            "(If it runs, set MC_GAME_DIR to the instance folder that contains config/.)")
         return port or 25599, token
 
     def _connect(self) -> None:
@@ -54,7 +61,7 @@ class Director:
         reply = self._send(f"auth {token}")
         if not reply.startswith("OK"):
             self.close()
-            raise ToolError(f"Campfire Director refused the token ({reply}). Check MC_GAME_DIR points at this instance.")
+            raise ToolError(f"Campfire Director refused the token ({reply}). Restart the game, or check MC_GAME_DIR points at this instance.")
 
     def _send(self, line: str) -> str:
         self.file.write(line.replace("\n", " ") + "\n")
@@ -298,9 +305,10 @@ def benchmark(seconds: int = 60, speed: float = 24, bots: int = 0, start_z: int 
     (needs the Carpet mod). Use a fresh start_z for 'new terrain', the same one for 'pre-generated'."""
     import random
     z = start_z if start_z is not None else random.randrange(20000, 200000, 1000) * random.choice((1, -1))
-    for c in ("gamemode spectator", "time set 6000", "weather clear", "gamerule doDaylightCycle false",
-              f"tp @s 0 160 {z} -90 10"):
+    ok(d("awake 1"))  # keep running while the window is in the background
+    for c in ("gamemode spectator", "time set 6000", "weather clear", f"tp @s 0 160 {z} -90 10"):
         ok(d("cmd " + c))
+    d("cmd gamerule doDaylightCycle false")  # renamed in 26.x; best effort
     for i in range(bots):
         ok(d(f"cmd player bench{i} spawn at 0 140 {z + 150 * (i + 1)} facing 0 0 in minecraft:overworld in spectator"))
     time.sleep(15)
@@ -322,6 +330,7 @@ def benchmark(seconds: int = 60, speed: float = 24, bots: int = 0, start_z: int 
                 mspt.append(s["mspt"])
         time.sleep(max(0.0, 1 - (time.time() - t0) % 1))
     stop.set()
+    d("awake 0")
     for i in range(bots):
         d(f"cmd player bench{i} kill")
     fs = sorted(fps)
