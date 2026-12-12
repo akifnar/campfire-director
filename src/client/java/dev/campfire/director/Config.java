@@ -21,6 +21,8 @@ public final class Config {
     public String ffmpeg = "";
     /** Video encoder; empty = h264_videotoolbox on macOS, libx264 elsewhere. */
     public String encoder = "";
+    /** Set after the first-run chat hint has been shown. */
+    public boolean welcomed = false;
 
     static Config INSTANCE;
 
@@ -50,6 +52,12 @@ public final class Config {
             System.err.println("[campfire-director] cannot write config: " + e);
         }
         return INSTANCE = c;
+    }
+
+    static void save() {
+        try { Files.writeString(file(), new GsonBuilder().setPrettyPrinting().create().toJson(get())); } catch (Exception e) {
+            System.err.println("[campfire-director] cannot write config: " + e);
+        }
     }
 
     /** Resolves a client-supplied file name inside the work dir; rejects paths that escape it. */

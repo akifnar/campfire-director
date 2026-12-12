@@ -53,6 +53,7 @@ public class DirectorClient implements ClientModInitializer {
             System.out.println("[campfire-director] disabled in config/campfire_director.json");
             return;
         }
+        Studio.init();
         Thread t = new Thread(DirectorClient::serve, "campfire-director");
         t.setDaemon(true);
         t.start();
@@ -67,6 +68,7 @@ public class DirectorClient implements ClientModInitializer {
             while (chat.size() > 60) chat.pollFirst();
         });
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            Studio.tick(mc);
             LocalPlayer p = mc.player;
             // keep a spectator player next to the free camera so chunks around the shot stay loaded
             if (p != null && p.isSpectator() && (Director.mode == Director.Mode.PATH || Director.mode == Director.Mode.ORBIT || Director.mode == Director.Mode.FIXED)) {
@@ -214,7 +216,7 @@ public class DirectorClient implements ClientModInitializer {
 
     static final String HELP = "ping status chatlog cmd chat hud persp fov sens win winpos focus esc pause title openworld newworld levels "
             + "fixed path pathloop pathlook orbit follow camoff camdone showplayer key releaseall turn lookat shaders dh shaderpack "
-            + "packs packlist rec screenshot perform performstop performing puppet nochat";
+            + "packs packlist rec screenshot perform performstop performing puppet nochat awake panel point shot";
 
     static String handle(String line) throws Exception {
         Minecraft mc = Minecraft.getInstance();
@@ -325,6 +327,20 @@ public class DirectorClient implements ClientModInitializer {
                 return "OK";
             }
             case "packlist": return "OK " + String.join(",", mc.getResourcePackRepository().getSelectedIds());
+            case "panel": mc.setScreen(new StudioScreen()); return "OK";
+            case "point": {
+                need(a, 2, "point add|undo|clear|list");
+                switch (a[1]) {
+                    case "add" -> Studio.addPoint(mc);
+                    case "undo" -> { if (!Studio.points.isEmpty()) Studio.points.remove(Studio.points.size() - 1); }
+                    case "clear" -> Studio.points.clear();
+                    default -> { }
+                }
+                return "OK points=" + Studio.points.size();
+            }
+            case "shot": need(a, 2, "shot play|record [secs]"); if (a.length > 2) Studio.seconds = secs(a[2]);
+                return Studio.play(a[1].equals("record")) ? "OK" : "ERR need at least 2 points (point add), or recording failed";
+            case "awake": need(a, 2, "awake 0|1  (keep the game running in the background)"); Studio.keepAwake = a[1].equals("1"); return "OK";
             case "rec": {
                 need(a, 2, "rec start <name> [fps] | rec stop | rec status");
                 return switch (a[1]) {
