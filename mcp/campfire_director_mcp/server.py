@@ -43,7 +43,8 @@ class Director:
                 token = token or data.get("token", "")
                 port = port or int(data.get("port", 25599))
         if not token:
-            raise RuntimeError("No token: set MC_GAME_DIR to the Minecraft instance folder or DIRECTOR_TOKEN.")
+            raise ToolError("No token: set MC_GAME_DIR to the Minecraft instance folder (the one with config/) "
+                            "or set DIRECTOR_TOKEN.")
         return port or 25599, token
 
     def _connect(self) -> None:
@@ -53,7 +54,7 @@ class Director:
         reply = self._send(f"auth {token}")
         if not reply.startswith("OK"):
             self.close()
-            raise RuntimeError(reply)
+            raise ToolError(f"Campfire Director refused the token ({reply}). Check MC_GAME_DIR points at this instance.")
 
     def _send(self, line: str) -> str:
         self.file.write(line.replace("\n", " ") + "\n")
@@ -77,10 +78,17 @@ class Director:
                     if self.sock is None:
                         self._connect()
                     return self._send(line)
+                except socket.timeout:
+                    # The game may still run the command, so never resend it.
+                    self.close()
+                    raise ToolError("Minecraft did not answer within 30 s (loading screen or paused?). "
+                                    "Check status before retrying.")
                 except (OSError, ConnectionError) as e:
+                    # A stale connection (game restarted) fails before the command is read: safe to retry once.
                     self.close()
                     if attempt == 2:
-                        raise ToolError(f"Cannot reach Minecraft with Campfire Director on localhost: {e}. Is the game running?")
+                        raise ToolError(f"Cannot reach Minecraft with Campfire Director on localhost: {e}. "
+                                        "Is the game running with the mod?")
         raise AssertionError
 
 
@@ -94,7 +102,7 @@ def ok(reply: str) -> str:
 
 
 def kf(points: list[list[float]]) -> str:
-    return " ".join(",".join(f"{v:g}" for v in p) for p in points)
+    return " ".join(",".join(format(float(v), ".12g") for v in p) for p in points)
 
 
 # ---------------------------------------------------------------- basics
