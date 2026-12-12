@@ -31,7 +31,7 @@
 
 <p align="center"><img src="art/shot-endcity.webp" alt="Orbit around an End City tower, filmed with Campfire Director" width="100%"></p>
 
-The gameplay clips on the **[Campfire Chronicles](https://modrinth.com/modpack/campfire-chronicles)** modpack page were filmed with this mod, and its Mac tuning came from the `benchmark` tool. At the same 70 fps, power draw fell from 45 W to 22 W and CPU temperature from 79 °C to 69 °C.
+The gameplay clips on the **[Campfire Chronicles](https://modrinth.com/modpack/campfire-chronicles)** modpack page were filmed with this mod, and an early version of the `benchmark` tool was used to tune that pack for Macs.
 
 ## How it fits together
 
