@@ -3,9 +3,9 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Minecraft-1.21.1-62B47A?style=flat-square" alt="Minecraft 1.21.1">
+  <img src="https://img.shields.io/badge/Minecraft-26.2--26.4-62B47A?style=flat-square" alt="Minecraft 26.2-26.4">
   <img src="https://img.shields.io/badge/loader-Fabric-DBD0B4?style=flat-square" alt="Fabric">
-  <img src="https://img.shields.io/badge/Java-21-E76F00?style=flat-square" alt="Java 21">
+  <img src="https://img.shields.io/badge/Java-25-E76F00?style=flat-square" alt="Java 25">
   <img src="https://img.shields.io/badge/MCP-ready-7C83FD?style=flat-square" alt="MCP ready">
   <img src="https://img.shields.io/badge/license-MIT-F0A050?style=flat-square" alt="MIT license">
 </p>
@@ -46,8 +46,8 @@ Your AI client ──MCP (stdio)──► campfire-director-mcp ──127.0.0.1 
 
 | | |
 |---|---|
-| **Minecraft** | 1.21.1 with Fabric Loader 0.16+ and Fabric API |
-| **Java** | 21 (the version Minecraft 1.21.1 already uses) |
+| **Minecraft** | 26.2, 26.3 or 26.4 with Fabric Loader 0.16+ and Fabric API (for 1.21.1, use the 1.0.3 release from the main branch) |
+| **Java** | 25 (the version Minecraft 26.x already uses) |
 | **Python** | 3.10+ for the MCP server |
 | **Optional** | [ffmpeg](https://ffmpeg.org/) for recording, [macmon](https://github.com/vladkens/macmon) for Apple Silicon metrics, [Carpet](https://modrinth.com/mod/carpet) for bot players in benchmarks, Iris and Distant Horizons for the render toggles |
 
