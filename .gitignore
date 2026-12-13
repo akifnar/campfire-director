@@ -43,3 +43,4 @@ replay_*.log
 __pycache__/
 *.egg-info/
 readme-preview.html
+runs/

@@ -1,0 +1,21 @@
+{
+  "required": true,
+  "package": "dev.campfire.director.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "CameraMixin",
+    "CreateWorldScreenAccess",
+    "GameRendererMixin",
+    "MouseHandlerMixin",
+    "ChatHideMixin",
+    "ToastHideMixin",
+    "FovMixin",
+    "MinecraftTickMixin",
+    "LevelRendererMixin",
+    "ChatCaptureMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "minVersion": "0.8"
+}
