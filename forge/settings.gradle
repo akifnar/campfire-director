@@ -1,0 +1,6 @@
+// Forge 26.x uses ForgeGradle 7, which is kept out of the main build (Loom + ModDevGradle) on purpose.
+// Build with: cd forge && ../gradlew build
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+rootProject.name = 'campfire-director-forge'
