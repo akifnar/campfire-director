@@ -1,6 +1,7 @@
 {
   "required": true,
   "package": "dev.campfire.director.mixin",
+  "refmap": "campfire_director.refmap.json",
   "compatibilityLevel": "JAVA_21",
   "client": [
     "CameraMixin",

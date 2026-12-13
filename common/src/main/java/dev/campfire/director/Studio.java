@@ -62,7 +62,6 @@ public final class Studio {
 
     static void init() {
         createKeys();
-        writeDiscoveryFile();
     }
 
     static KeyMapping bind(String name, int key) {

@@ -118,8 +118,9 @@ public class DirectorClient {
 
     static void serve() {
         Config cfg = Config.get();
-        try (ServerSocket ss = new ServerSocket(cfg.port, 8, InetAddress.getLoopbackAddress())) {
+        try (ServerSocket ss = new ServerSocket(cfg.port, 8, InetAddress.getByAddress(new byte[]{127, 0, 0, 1})) /* IPv4 on purpose: NeoForge/Forge prefer IPv6, where getLoopbackAddress() is ::1 and clients dialling 127.0.0.1 are refused */) {
             System.out.println("[campfire-director] listening on 127.0.0.1:" + cfg.port);
+            Studio.writeDiscoveryFile(); // only once the socket accepts connections, so clients never race it
             while (true) {
                 Socket s = ss.accept();
                 if (!slots.tryAcquire()) { s.close(); continue; }

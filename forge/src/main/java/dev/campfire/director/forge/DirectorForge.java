@@ -31,13 +31,12 @@ public class DirectorForge {
         MinecraftForge.EVENT_BUS.addListener(DirectorForge::renderPath);
     }
 
-    @SuppressWarnings("removal")
     private static void renderPath(RenderLevelStageEvent e) {
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        // Forge 52 hands over the pose as a Matrix4f; wrap it in a PoseStack for the shared renderer
+        // Forge's getPoseStack() is the camera rotation, which the model-view matrix already applies here,
+        // so draw from an identity pose like Fabric and NeoForge do (applying it again moves the line off-screen)
         PoseStack ps = new PoseStack();
-        ps.last().pose().mul(e.getPoseStack());
         PathRenderer.render(ps, buffers, e.getCamera().getPosition());
         buffers.endBatch(RenderType.lines());
     }
