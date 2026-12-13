@@ -12,6 +12,6 @@ public class ChatHideMixin {
     // matches every extractRenderState overload; signatures differ between 26.x releases, and a miss must not crash the game
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true, require = 0)
     private void director$hide(CallbackInfo ci) {
-        if (Director.hideChat) ci.cancel();
+        if (Director.hideChat || dev.campfire.director.Studio.directorScreenOpen()) ci.cancel();
     }
 }

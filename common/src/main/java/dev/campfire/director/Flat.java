@@ -27,6 +27,26 @@ public final class Flat {
 
     static int width(String s) { return Minecraft.getInstance().font.width(s); }
 
+    /** Small icons drawn with fills, so they look the same in every font and GUI scale. */
+    public enum Icon { NONE, PLAY, STOP, RECORD }
+
+    static final int ICON_W = 7;
+
+    /** Draws an icon in a 7x7 box with its top-left corner at (x, y). */
+    static void icon(GuiGraphicsExtractor g, Icon icon, int x, int y, int c) {
+        switch (icon) {
+            case PLAY -> { for (int r = 0; r < 7; r++) { int w = Math.max(1, 2 * (3 - Math.abs(3 - r))); fill(g, x + 1, y + r, x + 1 + w, y + r + 1, c); } }
+            case STOP -> fill(g, x + 1, y + 1, x + 7, y + 7, c);
+            case RECORD -> { int[] w = {3, 5, 7, 7, 7, 5, 3}; for (int r = 0; r < 7; r++) fill(g, x + (7 - w[r]) / 2, y + r, x + (7 + w[r]) / 2, y + r + 1, c); }
+            default -> { }
+        }
+    }
+
+    /** A diamond of radius r centred on (cx, cy): the usual keyframe shape. */
+    static void diamond(GuiGraphicsExtractor g, int cx, int cy, int r, int c) {
+        for (int i = -r; i <= r; i++) { int w = r - Math.abs(i); fill(g, cx - w, cy + i, cx + w + 1, cy + i + 1, c); }
+    }
+
     /** Shortens text with an ellipsis so it fits in max pixels. */
     static String fit(String s, int max) {
         if (width(s) <= max) return s;
@@ -59,6 +79,8 @@ public final class Flat {
         final Consumer<Button> onPress;
         final boolean accent;
         BooleanSupplier selected = () -> false;
+        Supplier<Icon> icon = () -> Icon.NONE;
+        boolean danger = false;
 
         public Button(int x, int y, int w, int h, Supplier<String> label, Consumer<Button> onPress, boolean accent) {
             super(x, y, w, h);
@@ -67,18 +89,27 @@ public final class Flat {
 
         Button selectedWhen(BooleanSupplier s) { selected = s; return this; }
 
+        Button icon(Supplier<Icon> i) { icon = i; return this; }
+
+        /** Destructive action: turns red on hover. */
+        Button danger() { danger = true; return this; }
+
         @Override
         void draw(GuiGraphicsExtractor g) {
-            boolean sel = selected.getAsBoolean();
-            if (accent) fill(g, getX(), getY(), getX() + width, getY() + height, (isHovered() || isFocused()) ? ACCENT : ACCENT_DIM);
+            boolean sel = selected.getAsBoolean(), hot = (isHovered() || isFocused()) && active;
+            if (accent) fill(g, getX(), getY(), getX() + width, getY() + height, hot ? ACCENT : ACCENT_DIM);
+            if (danger && hot) fill(g, getX(), getY(), getX() + width, getY() + height, 0xFFC03A3A);
             if (sel) {
                 fill(g, getX(), getY(), getX() + width, getY() + height, 0x40FFFFFF);
                 fill(g, getX(), getY(), getX() + 2, getY() + height, ACCENT);
             }
             String s = label.get();
-            int c = accent ? 0xFF1A1006 : sel ? TEXT : TEXT_DIM;
-            if (!accent && (isHovered() || isFocused())) c = TEXT;
-            text(g, s, getX() + (width - width(s)) / 2, getY() + (height - 8) / 2, c);
+            int c = !active ? 0xFF5A5A62 : accent ? 0xFF1A1006 : (sel || hot) ? TEXT : TEXT_DIM;
+            Icon ic = icon.get();
+            int iw = ic == Icon.NONE ? 0 : ICON_W + (s.isEmpty() ? 0 : 4);
+            int x = getX() + (width - width(s) - iw) / 2;
+            if (ic != Icon.NONE) Flat.icon(g, ic, x, getY() + (height - 7) / 2, ic == Icon.RECORD && !accent ? 0xFFE0503C : c);
+            text(g, s, x + iw, getY() + (height - 8) / 2, c);
         }
 
         @Override
@@ -100,9 +131,9 @@ public final class Flat {
         void draw(GuiGraphicsExtractor g) {
             boolean v = get.getAsBoolean();
             String s = v ? on : off;
-            text(g, s, getX() + 6, getY() + (height - 8) / 2, v ? TEXT : TEXT_DIM);
+            text(g, s, getX() + 6, getY() + (height - 8) / 2, v ? TEXT : 0xFFC4C4CC);
             int pw = 18, ph = 8, px = getX() + width - pw - 6, py = getY() + (height - ph) / 2;
-            fill(g, px, py, px + pw, py + ph, v ? 0xFF2E6B2E : 0xFF3A3A40);
+            fill(g, px, py, px + pw, py + ph, v ? 0xFF2E6B2E : 0xFF4A4A54);
             int kx = v ? px + pw - ph : px;
             fill(g, kx, py, kx + ph, py + ph, v ? ON : OFF);
         }

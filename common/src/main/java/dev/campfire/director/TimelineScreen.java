@@ -3,6 +3,7 @@ package dev.campfire.director;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -30,16 +31,27 @@ public class TimelineScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         stripTop = height - STRIP_H;
         int by = stripTop + (STRIP_H - BTN) / 2 + 3, x = M;
-        addRenderableWidget(new Flat.Button(x, by, BTN, BTN, () -> Studio.shotActive && !Studio.recordingShot ? "■" : "▶",
-                b -> { if (Studio.shotActive) Studio.stop(); else play(false); }, false)); x += BTN + 2;
-        addRenderableWidget(new Flat.Button(x, by, BTN, BTN, () -> Studio.recordingShot ? "■" : "●",
-                b -> { if (Studio.recordingShot) Studio.stop(); else play(true); }, true)); x += BTN + 6;
-        addRenderableWidget(new Flat.Button(x, by, BTN, BTN, () -> "+", b -> {
+        Flat.Button play = addRenderableWidget(new Flat.Button(x, by, BTN, BTN, () -> "",
+                b -> { if (Studio.shotActive) Studio.stop(); else play(false); }, false)
+                .icon(() -> Studio.shotActive && !Studio.recordingShot ? Flat.Icon.STOP : Flat.Icon.PLAY));
+        play.setTooltip(Tooltip.create(Component.literal("Play the shot (" + Studio.keyName(Studio.playKey) + ")")));
+        x += BTN + 2;
+        Flat.Button rec = addRenderableWidget(new Flat.Button(x, by, BTN, BTN, () -> "",
+                b -> { if (Studio.recordingShot) Studio.stop(); else play(true); }, false)
+                .icon(() -> Studio.recordingShot ? Flat.Icon.STOP : Flat.Icon.RECORD));
+        rec.setTooltip(Tooltip.create(Component.literal("Record the shot to MP4 (" + Studio.keyName(Studio.recordKey) + ")")));
+        x += BTN + 6;
+        Flat.Button add = addRenderableWidget(new Flat.Button(x, by, BTN, BTN, () -> "+", b -> {
             Editor.stopPreview();
             Studio.say(Component.literal(String.format(Locale.ROOT, "Fly to the spot and press %s to set a key at %.1f s.", Studio.keyName(Studio.keyKey), Editor.playhead)));
             onClose();
-        }, false)); x += BTN + 2;
-        addRenderableWidget(new Flat.Button(x, by, BTN, BTN, () -> "✕", b -> { Editor.removeSelected(); rebuildWidgets(); }, false)); x += BTN + 8;
+        }, false));
+        add.setTooltip(Tooltip.create(Component.literal("Add a key here: closes the timeline, fly to the spot, then press " + Studio.keyName(Studio.keyKey))));
+        x += BTN + 2;
+        Flat.Button del = addRenderableWidget(new Flat.Button(x, by, BTN, BTN, () -> "✕", b -> { Editor.removeSelected(); rebuildWidgets(); }, false).danger());
+        del.setTooltip(Tooltip.create(Component.literal("Delete the selected key")));
+        del.active = Editor.selectedKey() != null;
+        x += BTN + 8;
         track = addRenderableWidget(new TimelineWidget(x, stripTop + 14, width - x - M, STRIP_H - 18, this::changed));
 
         // the selected key's card, floating above its marker
@@ -127,20 +139,23 @@ public class TimelineScreen extends Screen {
 
     /** Labels and text drawn on top of the widgets. */
     private void extractOverlay(GuiGraphicsExtractor g) {
-        // ruler labels above the track: one per second, thinned out when it gets crowded
-        double span = track.span();
-        // pick a label step that keeps labels at least ~26 px apart
-        int step = 1;
-        for (int st : new int[]{1, 2, 5, 10, 15, 30, 60}) { step = st; if (track.toX(st) - track.toX(0) >= 26) break; }
-        int rightEdge = width - M - 40; // leave room for the time readout
+        // ruler labels above the track, on the same seconds as the tall ticks
+        double span = track.span(), dur = Editor.shot.duration(), head = track.head();
+        int step = track.labelStep();
+        String right = Editor.shot.keys.size() >= 2 ? String.format(Locale.ROOT, "%.1f / %.1f s", head, dur) : String.format(Locale.ROOT, "%.1f s", head);
+        String keys = Editor.shot.keys.size() == 1 ? "1 key" : Editor.shot.keys.size() + " keys";
+        int rightEdge = width - M - Flat.width(right) - Flat.width(keys) - 16; // leave room for the readout
         for (int s = 0; s <= (int) span; s += step) if (track.toX(s) < rightEdge) Flat.text(g, s + "s", track.toX(s) - (s == 0 ? 0 : Flat.width(s + "s") / 2), stripTop + 4, Flat.TEXT_DIM);
-        String right = String.format(Locale.ROOT, "%.1f s", Editor.playhead);
-        Flat.text(g, right, width - M - Flat.width(right), stripTop + 4, Flat.TEXT);
+        // past the end of the shot the readout turns orange: a key set there extends the shot
+        Flat.text(g, right, width - M - Flat.width(right), stripTop + 4, Editor.shot.keys.size() >= 2 && head > dur + 0.05 ? Flat.ACCENT : Flat.TEXT);
+        Flat.text(g, keys, width - M - Flat.width(right) - 10 - Flat.width(keys), stripTop + 4, Flat.TEXT_DIM);
         Shot.Key k = Editor.selectedKey();
         if (k != null) Flat.text(g, String.format(Locale.ROOT, "Key %d · %.1f s", Editor.selected + 1, k.t), cardX + 6, cardY + 4, Flat.ACCENT);
         else if (Editor.shot.keys.isEmpty()) {
             String hint = "No keys yet: press " + Studio.keyName(Studio.keyKey) + " in the world to add one, or use a template in the panel (" + Studio.keyName(Studio.panelKey) + ").";
-            Flat.text(g, hint, (width - Flat.width(hint)) / 2, stripTop - 14, Flat.TEXT);
+            var lines = font.split(Component.literal(hint), width - 2 * M - 16);
+            int hy = stripTop - 6 - lines.size() * 10;
+            for (var line : lines) { g.text(font, line, (width - font.width(line)) / 2, hy, Flat.TEXT, true); hy += 10; }
         }
     }
 

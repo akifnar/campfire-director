@@ -74,6 +74,12 @@ public final class Studio {
         return k;
     }
 
+    /** The panel or the timeline is open (toasts like the WASD tutorial are hidden then, they cover the panel). */
+    public static boolean directorScreenOpen() {
+        var s = Minecraft.getInstance().gui.screen();
+        return s instanceof StudioScreen || s instanceof TimelineScreen;
+    }
+
     static String keyName(KeyMapping k) { return k == null ? "?" : k.getTranslatedKeyMessage().getString(); }
 
     static void overlay(Minecraft mc, String text) { mc.gui.hud.setOverlayMessage(Component.literal(text), false); }
