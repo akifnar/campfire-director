@@ -28,6 +28,9 @@ public class TimelineWidget extends AbstractWidget {
 
     double toTime(double x) { return Math.max(0, (x - getX() - 4) / (getWidth() - 8) * span()); }
 
+    /** 26.2–26.3 signature (see LegacyUi). */
+    protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) { extractWidgetRenderState(g); }
+
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
         int x0 = getX(), y0 = getY(), x1 = x0 + getWidth(), y1 = y0 + getHeight();

@@ -46,6 +46,9 @@ public final class Flat {
 
         abstract void draw(GuiGraphicsExtractor g);
 
+        /** 26.2–26.3 signature (see LegacyUi). */
+        protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) { extractWidgetRenderState(g); }
+
         @Override
         protected void updateWidgetNarration(NarrationElementOutput out) { }
     }

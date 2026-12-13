@@ -191,6 +191,16 @@ public class StudioScreen extends Screen {
         else s.lookAtEntity = null;
     }
 
+    private static final java.lang.invoke.MethodHandle SUPER_RENDER_OLD = LegacyUi.superRender(java.lang.invoke.MethodHandles.lookup(), StudioScreen.class);
+
+    /** 26.2–26.3 signatures (see LegacyUi). */
+    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float pt) { extractBackground(g); }
+
+    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+        LegacyUi.call(SUPER_RENDER_OLD, this, g, mx, my, pt);
+        extractOverlay(g);
+    }
+
     @Override
     public void extractBackground(GuiGraphicsExtractor g) {
         // no blur: dark panels, the world stays visible in between
@@ -204,6 +214,11 @@ public class StudioScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor g) {
         super.extractRenderState(g);
+        extractOverlay(g);
+    }
+
+    /** Labels and text drawn on top of the widgets. */
+    private void extractOverlay(GuiGraphicsExtractor g) {
         Flat.text(g, "Campfire", sideX + 8, top - 22, Flat.ACCENT);
         Flat.text(g, "Director", sideX + 8, top - 12, Flat.TEXT);
         Flat.text(g, TABS[tab], contentX, top - 18, Flat.TEXT);

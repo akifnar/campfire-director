@@ -96,6 +96,16 @@ public class TimelineScreen extends Screen {
     @Override
     public void tick() { changed(); }
 
+    private static final java.lang.invoke.MethodHandle SUPER_RENDER_OLD = LegacyUi.superRender(java.lang.invoke.MethodHandles.lookup(), TimelineScreen.class);
+
+    /** 26.2–26.3 signatures (see LegacyUi). */
+    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float pt) { extractBackground(g); }
+
+    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+        LegacyUi.call(SUPER_RENDER_OLD, this, g, mx, my, pt);
+        extractOverlay(g);
+    }
+
     @Override
     public void extractBackground(GuiGraphicsExtractor g) {
         // only the strip (and the key card) are darkened; the world stays sharp
@@ -112,6 +122,11 @@ public class TimelineScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor g) {
         super.extractRenderState(g);
+        extractOverlay(g);
+    }
+
+    /** Labels and text drawn on top of the widgets. */
+    private void extractOverlay(GuiGraphicsExtractor g) {
         // ruler labels above the track: one per second, thinned out when it gets crowded
         double span = track.span();
         // pick a label step that keeps labels at least ~26 px apart
