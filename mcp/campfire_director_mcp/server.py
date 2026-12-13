@@ -6,6 +6,7 @@ Env (optional): MC_GAME_DIR  game/instance folder, to pin one instance (reads co
                 DIRECTOR_TOKEN / DIRECTOR_PORT  connect with an explicit token and port
 """
 from __future__ import annotations
+import math
 
 import json
 import os
@@ -383,10 +384,13 @@ def _macmon(samples: list, stop: threading.Event) -> None:
 
 
 @mcp.tool()
-def benchmark(seconds: int = 60, speed: float = 24, bots: int = 0, start_z: int | None = None) -> dict:
+def benchmark(seconds: int = 60, speed: float = 24, bots: int = 0, start_z: int | None = None,
+              look_around: bool = False, ground: bool = False) -> dict:
     """Fly the player in spectator mode in a straight line (speed blocks/s; 24 = elytra, 2 = walking,
     0 = standing) and measure fps, server mspt and, on Apple Silicon with `macmon` installed,
-    CPU/GPU temperature, power and fan speed. bots>0 spawns Carpet fake players exploring nearby
+    CPU/GPU temperature, power and fan speed. ground=True follows the terrain 2 blocks above the surface (like walking or riding) instead of flying at
+    y=160. look_around=True sweeps the view left/right and up/down like a
+    player looking around (more terrain to draw). bots>0 spawns Carpet fake players exploring nearby
     (needs the Carpet mod). Use a fresh start_z for 'new terrain', the same one for 'pre-generated'."""
     import random
     z = start_z if start_z is not None else random.randrange(20000, 200000, 1000) * random.choice((1, -1))
@@ -402,9 +406,18 @@ def benchmark(seconds: int = 60, speed: float = 24, bots: int = 0, start_z: int 
     fps, mspt, x, t0, paused = [], [], 0.0, time.time(), 0
     while time.time() - t0 < seconds:
         x += speed
-        ok(d(f"cmd tp @s {x:.1f} 160 {z} -90 10"))
+        el = time.time() - t0
+        yaw = -90 + (70 * math.sin(el * 0.9) if look_around else 0)
+        pitch = 10 + (18 * math.sin(el * 0.55) if look_around else 0)
+        if ground:
+            ok(d(f"cmd execute positioned {x:.1f} 0 {z} positioned over motion_blocking_no_leaves run tp @s ~ ~2 ~ {yaw:.1f} {pitch:.1f}"))
+        else:
+            ok(d(f"cmd tp @s {x:.1f} 160 {z} {yaw:.1f} {pitch:.1f}"))
         for i in range(bots):
-            ok(d(f"cmd tp bench{i} {x:.1f} 140 {z + 150 * (i + 1)}"))
+            if ground:  # bots move with the player on the surface, a few blocks to the side
+                ok(d(f"cmd execute positioned {x:.1f} 0 {z + 6 * (i + 1)} positioned over motion_blocking_no_leaves run tp bench{i} ~ ~ ~"))
+            else:
+                ok(d(f"cmd tp bench{i} {x:.1f} 140 {z + 150 * (i + 1)}"))
         s = json.loads(ok(d("status")))
         if s.get("screen") != "none":
             ok(d("esc"))
