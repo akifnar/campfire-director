@@ -18,6 +18,15 @@ public class StudioScreen extends Screen {
     static int tab = 0;
     static final String[] TABS = {"Shot", "Templates", "Recording", "Settings"};
     static double templateScale = 1;
+    /** Shown in the help box when nothing is hovered: what this tab is for, in one breath. */
+    static final String[] INTROS = {
+            "Fly to a spot and press + Add here. Two keys make a shot; Play shows it, Record saves an MP4.",
+            "Look at a build (or at the sky to film yourself) and pick a move. Size sets how far the camera stays.",
+            "What ends up in the video, and where the files go.",
+            "How Director behaves, and the setup for AI assistants."};
+    /** The panel holds at most this many rows, so the footer sits at the same height on every tab. */
+    static final int MAX_ROWS = 7;
+    private boolean clearArmed = false;
 
     private record Row(String label, String desc, AbstractWidget widget, int y) { }
 
@@ -44,7 +53,7 @@ public class StudioScreen extends Screen {
 
         for (int i = 0; i < TABS.length; i++) {
             final int t = i;
-            addRenderableWidget(new Flat.Button(sideX + 6, top + i * 22, side - 12, 20, () -> TABS[t], b -> { tab = t; message = null; rebuildWidgets(); }, false)
+            addRenderableWidget(new Flat.Button(sideX + 6, top + i * 22, side - 12, 20, () -> TABS[t], b -> { tab = t; message = null; clearArmed = false; rebuildWidgets(); }, false)
                     .selectedWhen(() -> tab == t));
         }
 
@@ -73,8 +82,13 @@ public class StudioScreen extends Screen {
                         new Flat.Button(cx, y, cw / 2 - 1, 20, () -> "Save", b -> saveShot(), false), y);
                 addRenderableWidget(new Flat.Button(cx + cw / 2 + 1, y, cw / 2 - 1, 20, () -> "Load ▸", b -> loadNext(), false));
                 y += 22;
-                row("Clear shot", "Removes every key and starts over.",
-                        new Flat.Button(cx, y, cw, 20, () -> "Clear", b -> Editor.clear(), false), y);
+                row("Clear shot", "Removes every key and starts over. Click twice to be sure.",
+                        new Flat.Button(cx, y, cw, 20, () -> clearArmed ? "Click again to clear" : "Clear", b -> {
+                            if (!clearArmed) { clearArmed = true; return; }
+                            clearArmed = false;
+                            Editor.clear();
+                            message = "Shot cleared.";
+                        }, false).danger(), y);
             }
             case 1 -> {
                 row("Size", "How far the camera stays from the subject: 1 for a player or a house, 3 for a big build.",
@@ -123,12 +137,14 @@ public class StudioScreen extends Screen {
             }
         }
 
-        // room for two lines of help text, then the footer
-        footerY = Math.min(height - 30, Math.max(y + 22, top + 110) + 24);
+        // the same footer height on every tab (room for the longest tab plus two lines of help text)
+        footerY = Math.min(height - 30, top + MAX_ROWS * 22 + 36);
         addRenderableWidget(new Flat.Button(sideX + 6, footerY, side - 12, 22, () -> "Done", b -> onClose(), false));
         int fw = (contentW - 8) / 3;
-        addRenderableWidget(new Flat.Button(contentX, footerY, fw, 22, () -> "▶ Play", b -> start(false), false));
-        addRenderableWidget(new Flat.Button(contentX + fw + 4, footerY, fw, 22, () -> "● Record", b -> start(true), true));
+        addRenderableWidget(new Flat.Button(contentX, footerY, fw, 22, () -> Studio.shotActive && !Studio.recordingShot ? "Stop" : "Play",
+                b -> { if (Studio.shotActive) Studio.stop(); else start(false); }, false)
+                .icon(() -> Studio.shotActive && !Studio.recordingShot ? Flat.Icon.STOP : Flat.Icon.PLAY));
+        addRenderableWidget(new Flat.Button(contentX + fw + 4, footerY, fw, 22, () -> "Record", b -> start(true), true).icon(() -> Flat.Icon.RECORD));
         addRenderableWidget(new Flat.Button(contentX + 2 * (fw + 4), footerY, fw, 22, () -> "Timeline ▸", b -> Studio.openTimeline(mc), false));
     }
 
@@ -196,7 +212,8 @@ public class StudioScreen extends Screen {
         // no blur: dark panels, the world stays visible in between
         int bottom = footerY + 22 + 6;
         Flat.fill(g, sideX, top - 28, sideX + side, bottom, 0xE0101014);
-        Flat.fill(g, sideX, top - 28, sideX + 2, bottom, Flat.ACCENT);
+        Flat.fill(g, sideX, top - 28, sideX + side, top - 27, Flat.ACCENT);
+        Flat.fill(g, contentX - 8, top - 28, contentX + contentW + 8, top - 27, Flat.ACCENT);
         Flat.fill(g, contentX - 8, top - 28, contentX + contentW + 8, bottom, 0xD0101014);
         Flat.fill(g, contentX - 8, top - 6, contentX + contentW + 8, top - 5, 0x30FFFFFF);
     }
@@ -207,15 +224,16 @@ public class StudioScreen extends Screen {
         Flat.text(g, "Campfire", sideX + 8, top - 22, Flat.ACCENT);
         Flat.text(g, "Director", sideX + 8, top - 12, Flat.TEXT);
         Flat.text(g, TABS[tab], contentX, top - 18, Flat.TEXT);
-        String summary = Editor.summary();
-        Flat.text(g, summary, contentX + contentW - Flat.width(summary), top - 18, Flat.TEXT_DIM);
+        // shot summary in the sidebar, where toasts can't cover it
+        Flat.text(g, Flat.fit(Editor.summary(), side - 14), sideX + 8, top + TABS.length * 22 + 6, Flat.TEXT_DIM);
         String hover = message;
         for (Row r : rows) {
-            if (!r.label().isEmpty()) Flat.text(g, Flat.fit(r.label(), contentW - cw() - 6), contentX, r.y() + 6, r.widget().isHoveredOrFocused() ? Flat.TEXT : Flat.TEXT_DIM);
+            if (!r.label().isEmpty()) Flat.text(g, Flat.fit(r.label(), contentW - cw() - 6), contentX, r.y() + 6, r.widget().isHoveredOrFocused() ? Flat.ACCENT : Flat.TEXT);
             if (r.widget().isHovered()) hover = r.desc();
         }
-        if (hover != null && footerY - 24 > lastRowBottom()) {
-            int y = footerY - 24;
+        if (hover == null) hover = INTROS[tab];
+        if (footerY - 25 > lastRowBottom() + 2) {
+            int y = footerY - 25;
             for (var line : font.split(Component.literal(hover), contentW)) {
                 g.drawString(font, line, contentX, y, Flat.TEXT_DIM, false);
                 y += 10;

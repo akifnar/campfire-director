@@ -28,31 +28,55 @@ public class TimelineWidget extends AbstractWidget {
 
     double toTime(double x) { return Math.max(0, (x - getX() - 4) / (getWidth() - 8) * span()); }
 
+    /** Seconds between labelled (tall) ticks, so labels stay at least ~26 px apart. */
+    int labelStep() {
+        int step = 1;
+        for (int st : new int[]{1, 2, 5, 10, 15, 30, 60}) { step = st; if (toX(st) - toX(0) >= 26) break; }
+        return step;
+    }
+
+    /** Where the playhead is drawn: the running shot's time while playing, else the editing playhead. */
+    double head() {
+        return Director.mode == Director.Mode.SHOT && !Director.scrubbing() && Studio.shotActive
+                ? Math.min(Director.elapsed(), Editor.shot.duration()) : Editor.playhead;
+    }
+
     @Override
     protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        int x0 = getX(), y0 = getY(), x1 = x0 + getWidth(), y1 = y0 + getHeight();
+        int x0 = getX(), y0 = getY(), x1 = x0 + getWidth(), y1 = y0 + getHeight(), cy = y0 + getHeight() / 2;
         g.fill(x0, y0, x1, y1, BG);
-        double span = span();
+        double span = span(), dur = Editor.shot.duration();
+        boolean hasShot = Editor.shot.keys.size() >= 2;
+        // after the end of the shot: darker, with an end line (room for new keys)
+        if (hasShot) {
+            int xe = toX(dur);
+            g.fill(xe + 1, y0, x1, y1, 0x60000000);
+            g.fill(xe, y0, xe + 1, y1, 0x90FFFFFF);
+        }
+        int step = labelStep();
         for (int s = 0; s <= (int) span; s++) {
             int x = toX(s);
-            g.fill(x, y1 - (s % 5 == 0 ? 7 : 4), x + 1, y1, TICK);
+            g.fill(x, y1 - (s % step == 0 ? 7 : 3), x + 1, y1, TICK);
         }
         // the part of the track the shot covers
-        if (Editor.shot.keys.size() >= 2) g.fill(toX(0), y0 + getHeight() / 2 - 1, toX(Editor.shot.duration()) + 1, y0 + getHeight() / 2 + 1, 0x803FE6FF);
+        if (hasShot) g.fill(toX(0), cy - 1, toX(dur) + 1, cy + 1, 0x803FE6FF);
+        // keys as diamonds, the selected one orange with a white outline
         for (int i = 0; i < Editor.shot.keys.size(); i++) {
             int x = toX(Editor.shot.keys.get(i).t);
-            int c = i == Editor.selected ? SELECTED : KEY;
-            g.fill(x - 2, y0 + 3, x + 3, y1 - 3, c);
+            boolean sel = i == Editor.selected;
+            Flat.diamond(g, x, cy, 5, sel ? 0xFFFFFFFF : 0xFF101014);
+            Flat.diamond(g, x, cy, 4, sel ? SELECTED : KEY);
         }
-        double head = Director.mode == Director.Mode.SHOT && !Director.scrubbing() && Studio.shotActive
-                ? Math.min(Director.elapsed(), Editor.shot.duration()) : Editor.playhead;
-        int hx = toX(Math.min(head, span));
-        g.fill(hx, y0 - 2, hx + 1, y1 + 2, Studio.shotActive ? PLAYING : HEAD);
+        // playhead: 2 px line with a small triangle cap above the track
+        int hx = toX(Math.min(head(), span));
+        int hc = Studio.shotActive ? PLAYING : HEAD;
+        g.fill(hx, y0 - 1, hx + 2, y1 + 2, hc);
+        for (int r = 0; r < 4; r++) g.fill(hx - 3 + r, y0 - 5 + r, hx + 5 - r, y0 - 4 + r, hc);
     }
 
     /** Index of the key marker under x, or -1. */
     int keyAt(double mx) {
-        for (int i = 0; i < Editor.shot.keys.size(); i++) if (Math.abs(toX(Editor.shot.keys.get(i).t) - mx) <= 4) return i;
+        for (int i = 0; i < Editor.shot.keys.size(); i++) if (Math.abs(toX(Editor.shot.keys.get(i).t) - mx) <= 5) return i;
         return -1;
     }
 

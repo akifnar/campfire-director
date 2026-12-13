@@ -12,6 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ToastHideMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private void director$hide(GuiGraphics g, CallbackInfo ci) {
-        if (Director.hideChat) ci.cancel();
+        if (Director.hideChat || dev.campfire.director.Studio.directorScreenOpen()) ci.cancel();
     }
 }
