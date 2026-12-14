@@ -3,16 +3,16 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Minecraft-26.2--26.4-62B47A?style=flat-square" alt="Minecraft 26.2-26.4">
-  <img src="https://img.shields.io/badge/loader-Fabric-DBD0B4?style=flat-square" alt="Fabric">
-  <img src="https://img.shields.io/badge/Java-25-E76F00?style=flat-square" alt="Java 25">
+  <img src="https://img.shields.io/badge/Minecraft-1.21.1-62B47A?style=flat-square" alt="Minecraft 1.21.1">
+  <img src="https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge%20%7C%20Forge-DBD0B4?style=flat-square" alt="Fabric, NeoForge, Forge">
+  <img src="https://img.shields.io/badge/Java-21-E76F00?style=flat-square" alt="Java 21">
   <img src="https://img.shields.io/badge/MCP-ready-7C83FD?style=flat-square" alt="MCP ready">
   <img src="https://img.shields.io/badge/license-MIT-F0A050?style=flat-square" alt="MIT license">
 </p>
 
 <p align="center"><b>Tell your AI "fly the camera down the valley to the village and record it", and Minecraft does it.</b></p>
 
-**Campfire Director** is a client-side Fabric mod plus a small MCP server. Together they let an AI assistant (Claude, Gemini, Cursor or any other MCP client), or your own scripts, **film, screenshot and benchmark Minecraft for you**.
+**Campfire Director** is a client-side mod for Fabric, NeoForge and Forge, plus a small MCP server. Together they let an AI assistant (Claude, Gemini, Cursor or any other MCP client), or your own scripts, **film, screenshot and benchmark Minecraft for you**.
 
 | 🎥 Film | 🎬 Direct | 📊 Measure |
 |---|---|---|
@@ -27,14 +27,20 @@
 | **26.2, 26.3, 26.4** | [Latest 26.x release](https://github.com/akifnar/campfire-director/releases?q=mc26) · [Modrinth](https://modrinth.com/mod/campfire-director) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/campfire-director) |
 | **1.21.1** | [Latest 1.21.1 release](https://github.com/akifnar/campfire-director/releases?q=1.21.1) · [Modrinth](https://modrinth.com/mod/campfire-director) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/campfire-director) |
 
-Modrinth and CurseForge pick the right file for your version automatically. On GitHub, pick the release whose title matches your Minecraft version.
+Every release has a jar for **Fabric, NeoForge and Forge**. Modrinth and CurseForge pick the right file for your version and loader automatically. On GitHub, pick the release whose title matches your Minecraft version, then the jar named after your loader.
 
 ## Quick start
 
-1. **Install the mod.** Put the jar in your `mods` folder next to Fabric API and start Minecraft. A short guide appears in chat the first time.
+1. **Install the mod.** Put the jar for your loader in your `mods` folder (on Fabric, next to Fabric API) and start Minecraft. A short guide appears in chat the first time.
 2. **Press `J` in a world.** Pick a template (Drone reveal, Dolly zoom, Orbit, …) or fly around and press `K` to drop camera keys.
 3. **Press `H` to play, `Y` to record.** The MP4 lands in `<instance>/director/recordings`.
 4. **Optional: let your AI direct.** Run `pipx install "git+https://github.com/akifnar/campfire-director#subdirectory=mcp"`, then `claude mcp add minecraft -- campfire-director-mcp`. No paths to configure; the panel has a button that copies this for you.
+
+## New in 2.1
+
+- **NeoForge and Forge support** next to Fabric, on 1.21.1 and 26.2 – 26.4.
+- A cleaner panel and timeline: drawn icons, diamond keys, a bold playhead, hover help, and a two-click Clear.
+- Fixed the 26.2 / 26.3 panel crash from 2.0.0+mc26.
 
 ## New in 2.0
 
@@ -77,14 +83,15 @@ Your AI client ──MCP (stdio)──► campfire-director-mcp ──127.0.0.1 
 
 | | |
 |---|---|
-| **Minecraft** | 26.2, 26.3 or 26.4 with Fabric Loader 0.16+ and Fabric API (for 1.21.1, use the main branch) |
-| **Java** | 25 (the version Minecraft 26.x already uses) |
+| **Minecraft** | 1.21.1 or 26.2 – 26.4 |
+| **Loader** | Fabric (with Fabric API), NeoForge or Forge |
+| **Java** | The version your Minecraft already uses (21 for 1.21.1, 25 for 26.x) |
 | **Python** | 3.10+ for the MCP server |
 | **Optional** | [ffmpeg](https://ffmpeg.org/) for recording, [macmon](https://github.com/vladkens/macmon) for Apple Silicon metrics, [Carpet](https://modrinth.com/mod/carpet) for bot players in benchmarks, Iris and Distant Horizons for the render toggles |
 
 ## 1. Install the mod
 
-Download `campfire-director-<version>.jar` from [Releases](https://github.com/akifnar/campfire-director/releases), drop it into your instance's `mods` folder and start the game once. That creates `config/campfire_director.json`:
+Download `campfire-director-<loader>-<minecraft>-<version>.jar` from [Releases](https://github.com/akifnar/campfire-director/releases), drop it into your instance's `mods` folder and start the game once. That creates `config/campfire_director.json`:
 
 ```json
 { "enabled": true, "port": 25599, "token": "<random>", "ffmpeg": "", "encoder": "" }
@@ -182,7 +189,7 @@ Shot commands work the same way: `template drone 8`, `kf add <x> <y> <z> [yaw] [
 ## Building from source
 
 ```bash
-./gradlew build                 # mod jar in build/libs/
+./gradlew build                 # jars in fabric/, neoforge/ and forge/ build/libs/
 cd mcp && pip install -e .      # MCP server in a virtualenv
 ```
 
