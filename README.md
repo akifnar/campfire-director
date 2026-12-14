@@ -38,6 +38,8 @@ Every release has a jar for **Fabric, NeoForge and Forge**. Modrinth and CurseFo
 
 ## New in 2.1
 
+![Campfire Director 2.1: the panel, templates and timeline, then the shot](art/demo-2.1.webp)
+
 - **NeoForge and Forge support** next to Fabric, on 1.21.1 and 26.2 – 26.4.
 - A cleaner panel and timeline: drawn icons, diamond keys, a bold playhead, hover help, and a two-click Clear.
 - Fixed the 26.2 / 26.3 panel crash from 2.0.0+mc26.
