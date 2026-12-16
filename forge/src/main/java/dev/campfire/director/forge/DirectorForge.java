@@ -19,9 +19,12 @@ import net.minecraftforge.fml.loading.FMLEnvironment;
 /** Forge entry point (client only): keys, start-up and the path line. Ticks, frames and chat come from mixins. */
 @Mod("campfire_director")
 public class DirectorForge {
-    public DirectorForge(FMLJavaModLoadingContext context) {
+    // No-arg constructor + FMLJavaModLoadingContext.get(): the only form every Forge 47.x and NeoForge 1.20.1 accepts
+    // (the injected-context constructor needs a newer Forge and fails with "Could not find mod constructor")
+    @SuppressWarnings("removal")
+    public DirectorForge() {
         if (FMLEnvironment.dist != Dist.CLIENT) return;
-        IEventBus modBus = context.getModEventBus();
+        IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         modBus.addListener((RegisterKeyMappingsEvent e) -> {
             Studio.createKeys();
             Studio.KEYS.forEach(e::register);
