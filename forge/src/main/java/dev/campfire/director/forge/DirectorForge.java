@@ -1,6 +1,5 @@
 package dev.campfire.director.forge;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import dev.campfire.director.DirectorClient;
 import dev.campfire.director.PathRenderer;
 import dev.campfire.director.Studio;
@@ -34,10 +33,9 @@ public class DirectorForge {
     private static void renderPath(RenderLevelStageEvent e) {
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        // Forge's getPoseStack() is the camera rotation, which the model-view matrix already applies here,
-        // so draw from an identity pose like Fabric and NeoForge do (applying it again moves the line off-screen)
-        PoseStack ps = new PoseStack();
-        PathRenderer.render(ps, buffers, e.getCamera().getPosition());
+        // 1.20.1: the camera rotation lives only in getPoseStack() (1.21+ moved it into the model-view matrix),
+        // so the path must be drawn with Forge's pose stack here
+        PathRenderer.render(e.getPoseStack(), buffers, e.getCamera().getPosition());
         buffers.endBatch(RenderType.lines());
     }
 }
