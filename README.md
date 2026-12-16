@@ -26,8 +26,9 @@
 |---|---|
 | **26.2, 26.3, 26.4** | [Latest 26.x release](https://github.com/akifnar/campfire-director/releases?q=mc26) · [Modrinth](https://modrinth.com/mod/campfire-director) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/campfire-director) |
 | **1.21.1** | [Latest 1.21.1 release](https://github.com/akifnar/campfire-director/releases?q=1.21.1) · [Modrinth](https://modrinth.com/mod/campfire-director) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/campfire-director) |
+| **1.20.1** | [Latest 1.20.1 release](https://github.com/akifnar/campfire-director/releases?q=1.20.1) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/campfire-director) |
 
-Every release has a jar for **Fabric, NeoForge and Forge**. Modrinth and CurseForge pick the right file for your version and loader automatically. On GitHub, pick the release whose title matches your Minecraft version, then the jar named after your loader.
+Every release has a jar for **Fabric, NeoForge and Forge** (on 1.20.1 the Forge jar also runs on NeoForge). Modrinth and CurseForge pick the right file for your version and loader automatically. On GitHub, pick the release whose title matches your Minecraft version, then the jar named after your loader.
 
 ## Quick start
 
@@ -85,9 +86,9 @@ Your AI client ──MCP (stdio)──► campfire-director-mcp ──127.0.0.1 
 
 | | |
 |---|---|
-| **Minecraft** | 1.21.1 or 26.2 – 26.4 |
+| **Minecraft** | 1.20.1, 1.21.1 or 26.2 – 26.4 |
 | **Loader** | Fabric (with Fabric API), NeoForge or Forge |
-| **Java** | The version your Minecraft already uses (21 for 1.21.1, 25 for 26.x) |
+| **Java** | The version your Minecraft already uses (17 for 1.20.1, 21 for 1.21.1, 25 for 26.x) |
 | **Python** | 3.10+ for the MCP server |
 | **Optional** | [ffmpeg](https://ffmpeg.org/) for recording, [macmon](https://github.com/vladkens/macmon) for Apple Silicon metrics, [Carpet](https://modrinth.com/mod/carpet) for bot players in benchmarks, Iris and Distant Horizons for the render toggles |
 
