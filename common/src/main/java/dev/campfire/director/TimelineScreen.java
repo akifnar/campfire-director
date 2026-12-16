@@ -109,7 +109,7 @@ public class TimelineScreen extends Screen {
     public void tick() { changed(); }
 
     @Override
-    public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
+    public void renderBackground(GuiGraphics g) {
         // only the strip (and the key card) are darkened; the world stays sharp
         Flat.fill(g, 0, stripTop, width, height, 0xC80C0C10);
         Flat.fill(g, 0, stripTop, width, stripTop + 1, 0x30FFFFFF);
@@ -123,6 +123,7 @@ public class TimelineScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
+        renderBackground(g); // 1.20.1: super.render() does not draw the background
         super.render(g, mx, my, pt);
         // ruler labels above the track, on the same seconds as the tall ticks
         double span = track.span(), dur = Editor.shot.duration(), head = track.head();

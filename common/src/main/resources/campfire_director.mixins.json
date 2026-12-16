@@ -2,7 +2,7 @@
   "required": true,
   "package": "dev.campfire.director.mixin",
   "refmap": "campfire_director.refmap.json",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_17",
   "client": [
     "CameraMixin",
     "CreateWorldScreenAccess",

@@ -16,7 +16,7 @@ displayTest = "IGNORE_ALL_VERSION"
 [[dependencies.${mod_id}]]
 modId = "forge"
 mandatory = true
-versionRange = "[52,)"
+versionRange = "[47,)"
 ordering = "NONE"
 side = "CLIENT"
 

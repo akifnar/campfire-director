@@ -86,7 +86,7 @@ public class DirectorClient {
             ui.setSeed(pendingWorld[1]);
             ui.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
             ui.setDifficulty(Difficulty.PEACEFUL);
-            ui.setAllowCommands(true);
+            ui.setAllowCheats(true);
             pendingWorld = null;
             ((CreateWorldScreenAccess) cws).director$onCreate();
         }
@@ -216,7 +216,7 @@ public class DirectorClient {
             o.addProperty("spectator", p.isSpectator());
             o.addProperty("health", p.getHealth());
         }
-        if (mc.getSingleplayerServer() != null) o.addProperty("mspt", mc.getSingleplayerServer().getCurrentSmoothedTickTime());
+        if (mc.getSingleplayerServer() != null) o.addProperty("mspt", mc.getSingleplayerServer().getAverageTickTime());
         return "OK " + o;
     }
 
@@ -254,8 +254,8 @@ public class DirectorClient {
             case "focus": GLFW.glfwFocusWindow(mc.getWindow().getWindow()); return "OK";
             case "esc": mc.setScreen(null); return "OK";
             case "pause": mc.pauseGame(false); return "OK";
-            case "title": if (mc.level != null) { mc.level.disconnect(); mc.disconnect(new TitleScreen()); } else mc.setScreen(new TitleScreen()); return "OK";
-            case "openworld": need(a, 2, "openworld <folder name from 'levels'>"); mc.createWorldOpenFlows().openWorld(rest, () -> mc.setScreen(new TitleScreen())); return "OK";
+            case "title": if (mc.level != null) { mc.level.disconnect(); mc.clearLevel(new TitleScreen()); } else mc.setScreen(new TitleScreen()); return "OK";
+            case "openworld": need(a, 2, "openworld <folder name from 'levels'>"); mc.createWorldOpenFlows().loadLevel(new TitleScreen(), rest); return "OK";
             case "newworld": { // creative, peaceful, cheats on
                 need(a, 2, "newworld <name> [seed]");
                 pendingWorld = new String[]{a[1], a.length > 2 ? a[2] : ""};

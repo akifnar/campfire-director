@@ -133,7 +133,7 @@ public class StudioScreen extends Screen {
                         }, false), y);
                 y += 22;
                 row("Hotkeys", "J panel, K set key, H play/stop, Y record/stop, U timeline. Change them in Controls.",
-                        new Flat.Button(cx, y, cw, 20, () -> "Controls…", b -> mc.setScreen(new net.minecraft.client.gui.screens.options.controls.KeyBindsScreen(this, mc.options)), false), y);
+                        new Flat.Button(cx, y, cw, 20, () -> "Controls…", b -> mc.setScreen(new net.minecraft.client.gui.screens.controls.KeyBindsScreen(this, mc.options)), false), y);
             }
         }
 
@@ -208,7 +208,7 @@ public class StudioScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
+    public void renderBackground(GuiGraphics g) {
         // no blur: dark panels, the world stays visible in between
         int bottom = footerY + 22 + 6;
         Flat.fill(g, sideX, top - 28, sideX + side, bottom, 0xE0101014);
@@ -220,6 +220,7 @@ public class StudioScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
+        renderBackground(g); // 1.20.1: super.render() does not draw the background
         super.render(g, mx, my, pt);
         Flat.text(g, "Campfire", sideX + 8, top - 22, Flat.ACCENT);
         Flat.text(g, "Director", sideX + 8, top - 12, Flat.TEXT);

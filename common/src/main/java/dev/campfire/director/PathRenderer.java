@@ -38,8 +38,8 @@ public final class PathRenderer {
                     float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
                     if (len < 1e-4) continue;
                     nx /= len; ny /= len; nz /= len;
-                    vc.addVertex(pose, (float) a[0], (float) a[1], (float) a[2]).setColor(0.25f, 0.9f, 1f, 1f).setNormal(pose, nx, ny, nz);
-                    vc.addVertex(pose, (float) c[0], (float) c[1], (float) c[2]).setColor(0.25f, 0.9f, 1f, 1f).setNormal(pose, nx, ny, nz);
+                    vc.vertex(pose.pose(), (float) a[0], (float) a[1], (float) a[2]).color(0.25f, 0.9f, 1f, 1f).normal(pose.normal(), nx, ny, nz).endVertex();
+                    vc.vertex(pose.pose(), (float) c[0], (float) c[1], (float) c[2]).color(0.25f, 0.9f, 1f, 1f).normal(pose.normal(), nx, ny, nz).endVertex();
                 }
             }
             ps.popPose();
