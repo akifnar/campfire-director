@@ -200,6 +200,5 @@ Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) for the branch
 
 </details>
 
-[MIT](LICENSE)
 
 <sub>Not affiliated with or endorsed by Anthropic, Google, OpenAI or Mojang.</sub>
